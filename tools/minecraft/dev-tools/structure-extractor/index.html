@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Structure Exporter</title>
+<link rel="stylesheet" href="/css/nako.css">
+<style>
+.dropzone {
+  border: 2px dashed var(--border-color);
+  border-radius: var(--radius-md);
+  padding: var(--space-2xl) var(--space-lg);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+.dropzone:hover, .dropzone.drag {
+  border-color: var(--accent-dark);
+  background: var(--accent-dark-50);
+}
+.dropzone.loading {
+  opacity: 0.6;
+  pointer-events: none;
+}
+.dropzone-icon { margin-bottom: var(--space-sm); }
+.dropzone-text {
+  color: var(--text-main);
+  font-size: var(--fs-sm);
+}
+.dropzone-hint {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  margin-top: var(--space-xs);
+}
+.empty-state {
+  text-align: center;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  padding: var(--space-xl) 0;
+}
+.structure-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin-top: var(--space-lg);
+}
+.structure-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--box-bg);
+  border: var(--border-width) solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+.structure-icon {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-dark-50);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.structure-info { flex: 1; min-width: 0; }
+.structure-name {
+  color: var(--text-bright);
+  font-weight: var(--fw-medium);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.structure-meta {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.export-btn {
+  width: 100%;
+  margin-top: var(--space-lg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+}
+.btn-detail { opacity: 0.85; }
+</style>
+</head>
+<body>
+<div class="wrapper">
+  <div class="theme-toggle-row">
+    <button class="theme-toggle interactive" onclick="toggleTheme()" aria-label="Toggle theme">
+      <img id="theme-icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/moon.png" alt="">
+    </button>
+  </div>
+
+  <div class="card">
+    <div class="panel-header">
+      <div class="panel-header-icon"><img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/voxel.png" alt=""></div>
+      <div class="panel-header-text">
+        <h2 class="panel-header-title">Structure Exporter</h2>
+        <p class="panel-header-subtitle">Pull every saved structure out of a Bedrock world</p>
+      </div>
+    </div>
+
+    <div class="dropzone" id="dropzone">
+      <div class="dropzone-icon"><img class="icon icon-xl" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/upload.png" alt=""></div>
+      <div class="dropzone-text">Drop your world .zip or .mcworld here, or click to browse</div>
+      <div class="dropzone-hint">Nothing leaves your browser — everything runs locally</div>
+      <input type="file" id="fileInput" accept=".zip,.mcworld" hidden>
+    </div>
+
+    <div class="empty-state" id="emptyState">No structures found yet</div>
+    <div class="structure-list" id="results" style="display:none;"></div>
+
+    <button class="primary gradient interactive export-btn" id="exportAll" onclick="downloadAll()" disabled>
+      <img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/file_download.png" alt="">
+      <span>Download All</span>
+      <span class="btn-detail" id="exportDetail"></span>
+    </button>
+  </div>
+
+  <div class="footer">
+    <div class="footer-title">Nako Hikari</div>
+    <div class="footer-links">
+      <a href="https://github.com/nako-hikari/" target="_blank" class="social">
+        <img src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/github.png" alt="GitHub">
+        GitHub
+      </a>
+      <a href="https://m.youtube.com/@NaCryst" target="_blank" class="social">
+        <img src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/youtube.png" alt="YouTube">
+        YouTube
+      </a>
+      <a href="https://www.tiktok.com/@nako_hikari_mc" target="_blank" class="social">
+        <img src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/tiktok.png" alt="TikTok">
+        TikTok
+      </a>
+      <a href="https://ko-fi.com/arialicee" target="_blank" class="social kofi">
+        <img src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/kofi.png" alt="Ko-fi">
+        Support me on Ko-fi
+      </a>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="nakoModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 class="modal-title" id="nakoModalTitle"></h2>
+      <button class="modal-close interactive" onclick="closeNakoModal()" aria-label="Close">
+        <img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/close.png" alt="">
+      </button>
+    </div>
+    <div class="modal-body" id="nakoModalBody"></div>
+    <div class="modal-footer" id="nakoModalFooter"></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+function toggleTheme() {
+    const root = document.documentElement;
+    const btn = document.querySelector('.theme-toggle');
+    const icon = document.getElementById('theme-icon');
+    const goingLight = root.getAttribute('data-theme') !== 'light';
+
+    btn.classList.add('spinning');
+    setTimeout(() => btn.classList.remove('spinning'), 400);
+
+    if (goingLight) {
+        root.setAttribute('data-theme', 'light');
+        icon.src = 'https://raw.githubusercontent.com/nako-hikari/assets/main/ui/sun.png';
+        localStorage.setItem('nako-theme', 'light');
+    } else {
+        root.removeAttribute('data-theme');
+        icon.src = 'https://raw.githubusercontent.com/nako-hikari/assets/main/ui/moon.png';
+        localStorage.setItem('nako-theme', 'dark');
+    }
+}
+
+(function() {
+    if (localStorage.getItem('nako-theme') === 'light') {
+        document.documentElement.setAttribute('data-theme', 'light');
+        document.getElementById('theme-icon').src = 'https://raw.githubusercontent.com/nako-hikari/assets/main/ui/sun.png';
+    }
+})();
+
+function showModal(title, message, options) {
+    options = options || {};
+    document.getElementById('nakoModalTitle').textContent = title;
+    document.getElementById('nakoModalBody').textContent = message;
+
+    const footer = document.getElementById('nakoModalFooter');
+    footer.innerHTML = '';
+
+    if (options.onConfirm) {
+        const cancel = document.createElement('button');
+        cancel.className = 'secondary interactive';
+        cancel.textContent = options.cancelText || 'Cancel';
+        cancel.onclick = closeNakoModal;
+        footer.appendChild(cancel);
+
+        const confirmBtn = document.createElement('button');
+        confirmBtn.className = options.danger ? 'danger interactive' : 'primary interactive';
+        confirmBtn.textContent = options.confirmText || (options.danger ? 'Delete' : 'Confirm');
+        confirmBtn.onclick = () => { closeNakoModal(); options.onConfirm(); };
+        footer.appendChild(confirmBtn);
+    } else {
+        const ok = document.createElement('button');
+        ok.className = 'secondary interactive';
+        ok.textContent = 'OK';
+        ok.onclick = closeNakoModal;
+        footer.appendChild(ok);
+    }
+
+    document.getElementById('nakoModal').classList.add('open');
+}
+
+function closeNakoModal() {
+    document.getElementById('nakoModal').classList.remove('open');
+}
+
+document.getElementById('nakoModal').addEventListener('click', e => {
+    if (e.target.id === 'nakoModal') closeNakoModal();
+});
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeNakoModal();
+});
+
+window.alert = msg => showModal('Notice', String(msg));
+
+function readNbt(buf) {
+    const view = new DataView(buf);
+    let offset = 0;
+
+    function readString() {
+        const len = view.getUint16(offset, true); offset += 2;
+        const bytes = new Uint8Array(buf, offset, len);
+        offset += len;
+        return new TextDecoder().decode(bytes);
+    }
+
+    function readTag(type) {
+        switch (type) {
+            case 1: { const v = view.getInt8(offset); offset += 1; return v; }
+            case 2: { const v = view.getInt16(offset, true); offset += 2; return v; }
+            case 3: { const v = view.getInt32(offset, true); offset += 4; return v; }
+            case 4: { const v = view.getBigInt64(offset, true); offset += 8; return v; }
+            case 5: { const v = view.getFloat32(offset, true); offset += 4; return v; }
+            case 6: { const v = view.getFloat64(offset, true); offset += 8; return v; }
+            case 7: {
+                const len = view.getInt32(offset, true); offset += 4;
+                offset += len;
+                return null;
+            }
+            case 8: return readString();
+            case 9: {
+                const itemType = view.getUint8(offset); offset += 1;
+                const len = view.getInt32(offset, true); offset += 4;
+                const items = [];
+                for (let i = 0; i < len; i++) items.push(readTag(itemType));
+                return items;
+            }
+            case 10: {
+                const obj = {};
+                while (true) {
+                    const t = view.getUint8(offset); offset += 1;
+                    if (t === 0) break;
+                    const key = readString();
+                    obj[key] = readTag(t);
+                }
+                return obj;
+            }
+            case 11: {
+                const len = view.getInt32(offset, true); offset += 4;
+                offset += len * 4;
+                return null;
+            }
+            case 12: {
+                const len = view.getInt32(offset, true); offset += 4;
+                offset += len * 8;
+                return null;
+            }
+            default: throw new Error('unknown nbt tag ' + type);
+        }
+    }
+
+    const rootType = view.getUint8(offset); offset += 1;
+    readString();
+    return readTag(rootType);
+}
+
+function parseStructureNbt(buf) {
+    const root = readNbt(buf);
+    return { size: root.size, formatVersion: root.format_version };
+}
+
+let structureFiles = [];
+
+function initDrop() {
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+
+    dropzone.addEventListener('click', () => fileInput.click());
+    dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag'); });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag'));
+    dropzone.addEventListener('drop', e => {
+        e.preventDefault();
+        dropzone.classList.remove('drag');
+        if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener('change', e => {
+        if (e.target.files[0]) handleFile(e.target.files[0]);
+        fileInput.value = '';
+    });
+}
+
+async function handleFile(file) {
+    const lower = file.name.toLowerCase();
+    if (!lower.endsWith('.zip') && !lower.endsWith('.mcworld')) {
+        showModal('Notice', "That doesn't look like a world export — grab the .zip or .mcworld file and try again.");
+        return;
+    }
+
+    const dropzone = document.getElementById('dropzone');
+    dropzone.classList.add('loading');
+
+    let structures;
+    try {
+        const { extractStructureFilesFromMcworld } = await import('https://esm.sh/mcbe-leveldb-reader@2.0.1?exports=extractStructureFilesFromMcworld');
+        structures = await extractStructureFilesFromMcworld(file);
+    } catch (err) {
+        console.error(err);
+        dropzone.classList.remove('loading');
+        showModal('Notice', "Couldn't read that world — make sure it's a proper Bedrock world export, not just a folder renamed to .zip.");
+        return;
+    }
+
+    structureFiles = [];
+    for (const [name, structFile] of structures) {
+        const buf = await structFile.arrayBuffer();
+        let info = null;
+        try { info = parseStructureNbt(buf); } catch (err) { console.error(err); }
+        const filename = structFile.name && structFile.name.toLowerCase().endsWith('.mcstructure')
+            ? structFile.name
+            : name.replace(/[:/\\]/g, '_') + '.mcstructure';
+        structureFiles.push({ name, filename, buf, info });
+    }
+
+    dropzone.classList.remove('loading');
+
+    if (!structureFiles.length) {
+        showModal('Notice', "No saved structures turned up in that world — structure blocks have to actually be used to save something first.");
+    }
+
+    renderResults();
+}
+
+function renderResults() {
+    const list = document.getElementById('results');
+    const empty = document.getElementById('emptyState');
+    const exportBtn = document.getElementById('exportAll');
+    const detail = document.getElementById('exportDetail');
+
+    list.innerHTML = '';
+
+    if (!structureFiles.length) {
+        empty.style.display = 'block';
+        list.style.display = 'none';
+        exportBtn.disabled = true;
+        detail.textContent = '';
+        return;
+    }
+
+    empty.style.display = 'none';
+    list.style.display = 'flex';
+    exportBtn.disabled = false;
+    detail.textContent = `(${structureFiles.length} structure${structureFiles.length === 1 ? '' : 's'})`;
+
+    structureFiles.forEach((s, i) => {
+        const row = document.createElement('div');
+        row.className = 'structure-row';
+
+        const kb = (s.buf.byteLength / 1024).toFixed(1);
+        const dims = s.info && s.info.size ? s.info.size.join(' × ') : 'unknown size';
+
+        row.innerHTML = `
+            <div class="structure-icon"><img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/voxel.png" alt=""></div>
+            <div class="structure-info">
+                <div class="structure-name">${s.name}</div>
+                <div class="structure-meta">${dims} · ${kb} KB · ${s.filename}</div>
+            </div>
+            <button class="icon-button interactive" aria-label="Download ${s.name}">
+                <img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/download.png" alt="">
+            </button>
+        `;
+        row.querySelector('button').onclick = () => downloadOne(i);
+        list.appendChild(row);
+    });
+}
+
+function triggerDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+function downloadOne(i) {
+    const s = structureFiles[i];
+    const blob = new Blob([s.buf], { type: 'application/octet-stream' });
+    triggerDownload(blob, s.filename);
+}
+
+async function downloadAll() {
+    if (!structureFiles.length) return;
+    const zip = new JSZip();
+    structureFiles.forEach(s => zip.file(s.filename, s.buf));
+    const blob = await zip.generateAsync({ type: 'blob' });
+    triggerDownload(blob, 'structures.zip');
+}
+
+initDrop();
+</script>
+</body>
+</html>
