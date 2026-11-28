@@ -640,16 +640,19 @@ pre, .output-box {
     box-shadow: var(--shadow-soft);
 }
 
-.theme-toggle:hover { border-color: var(--accent-light); }
-
 .theme-toggle img {
     width: 18px;
     height: 18px;
     filter: var(--icon-filter);
-    transition: transform var(--transition-slow), filter var(--transition-fast);
 }
 
-.theme-toggle.spinning img { transform: rotate(360deg); }
+.theme-toggle.spinning img {
+    animation: theme-spin 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@keyframes theme-spin {
+    to { transform: rotate(360deg); }
+}
 
 * { scrollbar-color: var(--border-color) var(--bg-color); scrollbar-width: thin; }
 ::-webkit-scrollbar { width: 8px; height: 6px; }
