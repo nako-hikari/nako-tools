@@ -13,7 +13,7 @@ body { background: transparent; }
 .field { display: grid; gap: var(--space-xs); }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-sm); }
 .row { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; }
-#pv { width: 100%; height: auto; display: block; image-rendering: pixelated; }
+#pv { width: 100%; height: auto; display: block; image-rendering: pixelated; cursor: grab; touch-action: none; }
 #use { list-style: none; margin: 0; padding: 0; max-height: 18rem; overflow: auto; display: grid; gap: var(--space-xs); }
 #use li { display: flex; justify-content: space-between; gap: var(--space-sm); }
 #files { display: grid; gap: var(--space-xs); }
@@ -36,7 +36,7 @@ input[type="range"] { accent-color: var(--accent-dark); }
     <header class="hero">
         <p class="eyebrow">Bedrock pixel art generator</p>
         <h1 class="display">Pixel art that builds with <span class="text-highlight">real Bedrock block IDs</span></h1>
-        <p>Drop in an image, pick a palette, and export mcfunction files for a wall, a floor, or a staircase map art grid. Every block name comes from your own resource pack, so nothing is a Java ID in disguise.</p>
+        <p>Drop in an image, edit, and export as mcfunction.</p>
     </header>
 
     <div class="studio">
@@ -63,12 +63,11 @@ input[type="range"] { accent-color: var(--accent-dark); }
                 <label class="field">Fit
                     <select id="fit"><option value="crop">Crop to fill, no stretching</option><option value="stretch">Stretch to size</option></select>
                 </label>
-                <label class="field">Crop focus, horizontal <output data-for="fx"></output>
-                    <input type="range" id="fx" min="0" max="100" value="50">
+                <label class="field">Zoom, percent <output data-for="zoom"></output>
+                    <input type="range" id="zoom" min="100" max="800" value="100">
                 </label>
-                <label class="field">Crop focus, vertical <output data-for="fy"></output>
-                    <input type="range" id="fy" min="0" max="100" value="50">
-                </label>
+                <label class="field"><span><input type="checkbox" id="drag" checked> Drag the preview to move the crop, scroll or pinch to zoom</span></label>
+                <div class="row"><button class="secondary pill interactive" id="reset">Reset crop</button></div>
             </section>
 
             <section class="card stack">
@@ -85,13 +84,32 @@ input[type="range"] { accent-color: var(--accent-dark); }
                     <select id="face"><option value="south">South</option><option value="north">North</option><option value="east">East</option><option value="west">West</option></select>
                 </label>
                 <div class="stack" id="gSize">
-                    <label class="field">Width in blocks <output data-for="w"></output>
-                        <input type="range" id="w" min="8" max="512" value="64">
+                    <label class="field">Aspect ratio
+                        <select id="aspect">
+                            <option value="image">Match image</option>
+                            <option value="1:1">Square 1:1</option>
+                            <option value="4:3">Rectangle 4:3</option>
+                            <option value="3:2">Rectangle 3:2</option>
+                            <option value="16:9">Wide 16:9</option>
+                            <option value="2:1">Banner 2:1</option>
+                            <option value="3:4">Tall 3:4</option>
+                            <option value="2:3">Tall 2:3</option>
+                            <option value="9:16">Tall 9:16</option>
+                            <option value="custom">Custom ratio</option>
+                            <option value="free">Free, set both sides</option>
+                        </select>
                     </label>
-                    <label class="field">Height in blocks <output data-for="h"></output>
-                        <input type="range" id="h" min="8" max="512" value="64">
+                    <div class="pair" id="gAsp" hidden>
+                        <label class="field">Ratio width<input type="number" id="ax" min="1" max="99" value="3"></label>
+                        <label class="field">Ratio height<input type="number" id="ay" min="1" max="99" value="2"></label>
+                    </div>
+                    <label class="field">Size, drag to scale both sides <output data-for="size"></output>
+                        <input type="range" id="size" min="8" max="512" value="64">
                     </label>
-                    <div class="row"><button class="secondary pill interactive" id="match">Match image ratio</button></div>
+                    <div class="pair">
+                        <label class="field">Width in blocks<input type="number" id="w" min="8" max="1024" value="64"></label>
+                        <label class="field">Height in blocks<input type="number" id="h" min="8" max="1024" value="64"></label>
+                    </div>
                 </div>
                 <div class="stack" id="gMap" hidden>
                     <div class="pair">
@@ -101,6 +119,7 @@ input[type="range"] { accent-color: var(--accent-dark); }
                     <label class="field">Map zoom
                         <select id="ms"><option value="1">Basic, 1 block per pixel</option><option value="2">Upgraded 2x, wider area</option><option value="4">Upgraded 4x, wider area</option><option value="8">Upgraded 8x, wider area</option></select>
                     </label>
+                    <div class="row"><button class="secondary pill interactive" id="match">Match image ratio</button></div>
                 </div>
             </section>
 
@@ -119,7 +138,7 @@ input[type="range"] { accent-color: var(--accent-dark); }
                     </select>
                 </label>
                 <label class="field">Leave out words
-                    <input type="text" id="excl" placeholder="ore, glow, nether">
+                    <input type="text" id="excl" placeholder="ore, nether...">
                 </label>
                 <label class="field"><span><input type="checkbox" id="dither"> Dithering</span></label>
                 <div class="spinner-inline" id="loadsp"></div>
@@ -270,6 +289,7 @@ const MISC = {
 
 let pal = [], skipped = 0, img = null, cand = { items: [], lab: new Float32Array(0) };
 let cache = new Map(), dirty = true, timer = null, res = null;
+let zoom = 1, ccx = 0, ccy = 0, lastWin = null;
 
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.substr(i, 2), 16));
 const clamp = v => v < 0 ? 0 : v > 255 ? 255 : v | 0;
@@ -352,217 +372,4 @@ function nearest(r, g, b) {
 function quantize(d, W, H, dither) {
     const q = new Int32Array(W * H);
     const buf = dither ? Float32Array.from(d) : d;
-    const push = (x, y, e, f) => {
-        if (x < 0 || x >= W || y >= H) return;
-        const i = (y * W + x) * 4;
-        buf[i] += e[0] * f; buf[i + 1] += e[1] * f; buf[i + 2] += e[2] * f;
-    };
-    for (let y = 0; y < H; y++) {
-        for (let x = 0; x < W; x++) {
-            const i = (y * W + x) * 4;
-            const r = clamp(buf[i]), g = clamp(buf[i + 1]), b = clamp(buf[i + 2]);
-            const j = nearest(r, g, b);
-            q[y * W + x] = j;
-            if (dither) {
-                const c = cand.items[j].rgb, e = [r - c[0], g - c[1], b - c[2]];
-                push(x + 1, y, e, 7 / 16); push(x - 1, y + 1, e, 3 / 16);
-                push(x, y + 1, e, 5 / 16); push(x + 1, y + 1, e, 1 / 16);
-            }
-        }
-    }
-    return q;
-}
-
-function commands(mode, face, W, H, k, q) {
-    const items = cand.items, out = [], use = new Map();
-    const stair = mode === 'stair', floorish = mode !== 'wall';
-    const maxRun = Math.max(1, Math.floor(30000 / (k * k)));
-    const hts = new Int32Array(W * H), base = new Int32Array(W);
-    let maxH = 0;
-    if (stair) {
-        for (let x = 0; x < W; x++) {
-            let c = 0, lo = 0;
-            for (let y = 0; y < H; y++) {
-                const s = items[q[y * W + x]].sh;
-                c += s === 2 ? 1 : s === 0 ? -1 : 0;
-                hts[y * W + x] = c;
-                if (c < lo) lo = c;
-            }
-            for (let y = 0; y < H; y++) {
-                hts[y * W + x] -= lo;
-                if (hts[y * W + x] > maxH) maxH = hts[y * W + x];
-            }
-            base[x] = -lo;
-            if (base[x] > maxH) maxH = base[x];
-        }
-    }
-    const at = (u, v, w) => floorish ? [u, v, w] :
-        face === 'south' ? [u, v, 0] : face === 'north' ? [-u, v, 0] : face === 'east' ? [0, v, -u] : [0, v, u];
-    const s = p => p.map(v => v ? '~' + v : '~').join(' ');
-    for (let y = stair ? -1 : 0; y < H; y++) {
-        const yy = Math.max(y, 0), ref = y < 0;
-        let x = 0;
-        while (x < W) {
-            const id = items[q[yy * W + x]].id, h = ref ? base[x] : hts[yy * W + x];
-            let e = x + 1;
-            while (e < W && e - x < maxRun && items[q[yy * W + e]].id === id && (ref ? base[e] : hts[yy * W + e]) === h) e++;
-            const v = floorish ? h : H - 1 - y;
-            const w0 = ref ? -1 : y * k, w1 = ref ? -1 : y * k + k - 1;
-            const a = at(x * k, v, w0), b = at(e * k - 1, v, w1);
-            out.push((a.every((c, i) => c === b[i]) ? 'setblock ' + s(a) : 'fill ' + s(a) + ' ' + s(b)) + ' ' + id);
-            use.set(id, (use.get(id) || 0) + (e - x) * k * (ref ? 1 : k));
-            x = e;
-        }
-    }
-    return { out, use, maxH };
-}
-
-function paint(W, H, q) {
-    const c = document.createElement('canvas');
-    c.width = W; c.height = H;
-    const cx = c.getContext('2d'), id = cx.createImageData(W, H);
-    for (let i = 0; i < W * H; i++) {
-        const col = cand.items[q[i]].rgb;
-        id.data[i * 4] = col[0]; id.data[i * 4 + 1] = col[1]; id.data[i * 4 + 2] = col[2]; id.data[i * 4 + 3] = 255;
-    }
-    cx.putImageData(id, 0, 0);
-    const sc = Math.max(1, Math.min(8, Math.floor(960 / W)));
-    const pv = $('pv');
-    pv.width = W * sc; pv.height = H * sc;
-    const p = pv.getContext('2d');
-    p.imageSmoothingEnabled = false;
-    p.drawImage(c, 0, 0, W * sc, H * sc);
-    const mode = $('mode').value;
-    if (mode === 'map' || mode === 'stair') {
-        p.strokeStyle = 'rgba(255,255,255,0.7)';
-        p.lineWidth = Math.max(1, sc);
-        for (let x = 128; x < W; x += 128) { p.beginPath(); p.moveTo(x * sc, 0); p.lineTo(x * sc, H * sc); p.stroke(); }
-        for (let y = 128; y < H; y += 128) { p.beginPath(); p.moveTo(0, y * sc); p.lineTo(W * sc, y * sc); p.stroke(); }
-    }
-}
-
-function update() {
-    if (!img || !pal.length) return;
-    if (dirty) { buildCand(); dirty = false; }
-    const mode = $('mode').value, map = mode === 'map' || mode === 'stair';
-    if (!cand.items.length) {
-        $('hint').textContent = 'No blocks match this palette. Try another preset or fewer excluded words.';
-        res = null;
-        return;
-    }
-    const k = map ? +$('ms').value : 1;
-    const W = map ? $('mx').value * 128 : +$('w').value;
-    const H = map ? $('my').value * 128 : +$('h').value;
-    const c = document.createElement('canvas');
-    c.width = W; c.height = H;
-    const cx = c.getContext('2d', { willReadFrequently: true });
-    cx.fillStyle = '#fff';
-    cx.fillRect(0, 0, W, H);
-    cx.imageSmoothingQuality = 'high';
-    let sx = 0, sy = 0, sw = img.width, sh = img.height;
-    if ($('fit').value === 'crop') {
-        const t = W / H, s = sw / sh;
-        if (s > t) { sw = sh * t; sx = (img.width - sw) * $('fx').value / 100; }
-        else { sh = sw / t; sy = (img.height - sh) * $('fy').value / 100; }
-    }
-    cx.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
-    const q = quantize(cx.getImageData(0, 0, W, H).data, W, H, $('dither').checked);
-    const r = commands(mode, $('face').value, W, H, k, q);
-    res = { out: r.out };
-    paint(W, H, q);
-    let total = 0;
-    r.use.forEach(v => total += v);
-    $('sSize').textContent = (W * k) + ' x ' + (H * k);
-    $('sBlocks').textContent = total.toLocaleString();
-    $('sTypes').textContent = r.use.size;
-    $('sCmds').textContent = r.out.length.toLocaleString();
-    const list = $('use');
-    list.innerHTML = '';
-    [...r.use.entries()].sort((a, b) => b[1] - a[1]).forEach(([id, n]) => {
-        const li = document.createElement('li');
-        const a = document.createElement('span'), b = document.createElement('span');
-        a.textContent = id.replace('minecraft:', '');
-        b.textContent = n.toLocaleString() + ' (' + Math.ceil(n / 64) + ' stacks)';
-        li.append(a, b);
-        list.appendChild(li);
-    });
-    let hint = map ? $('mx').value + ' x ' + $('my').value + ' maps, ' + (W * k) + ' x ' + (H * k) + ' blocks.' : '';
-    if (mode === 'stair') hint += ' Height range ' + (r.maxH + 1) + ' blocks, plus a reference row one block north of the art.';
-    if (skipped) hint += ' ' + skipped + ' variant entries in the palette were skipped.';
-    $('hint').textContent = hint || 'Preview of the build.';
-}
-
-function schedule() {
-    clearTimeout(timer);
-    timer = setTimeout(update, 80);
-}
-
-function syncUI() {
-    const mode = $('mode').value, map = mode === 'map' || mode === 'stair';
-    $('gFace').hidden = mode !== 'wall';
-    $('gSize').hidden = map;
-    $('gMap').hidden = !map;
-    document.querySelectorAll('output').forEach(o => { o.textContent = $(o.dataset.for).value; });
-    $('runhint').textContent = mode === 'wall'
-        ? 'Stand on the bottom left block as the viewer sees it, then run the function.'
-        : 'Stand on the northwest corner of the build area, then run the function.';
-}
-
-['mode', 'face', 'w', 'h', 'mx', 'my', 'ms', 'fit', 'fx', 'fy', 'dither'].forEach(id => {
-    $(id).addEventListener('input', () => { syncUI(); schedule(); });
-});
-['mode', 'preset', 'excl'].forEach(id => {
-    $(id).addEventListener('input', () => { dirty = true; syncUI(); schedule(); });
-});
-
-$('pick').addEventListener('click', () => $('file').click());
-$('file').addEventListener('change', () => {
-    const f = $('file').files[0];
-    if (!f) return;
-    const im = new Image();
-    im.onload = () => {
-        img = im;
-        $('h').value = Math.min(512, Math.max(8, Math.round($('w').value * im.height / im.width)));
-        syncUI();
-        update();
-    };
-    im.onerror = () => showModal('Image error', 'That file could not be read as an image.');
-    im.src = URL.createObjectURL(f);
-});
-$('match').addEventListener('click', () => {
-    if (!img) return;
-    $('h').value = Math.min(512, Math.max(8, Math.round($('w').value * img.height / img.width)));
-    syncUI();
-    update();
-});
-
-$('exp').addEventListener('click', () => {
-    if (!res) { showModal('Nothing to export', 'Choose an image and a palette with at least one matching block first.'); return; }
-    const box = $('files');
-    box.innerHTML = '';
-    const size = 9999;
-    for (let i = 0; i * size < res.out.length; i++) {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([res.out.slice(i * size, (i + 1) * size).join('\n')], { type: 'text/plain' }));
-        a.download = 'pixelart_part' + (i + 1) + '.mcfunction';
-        a.textContent = a.download;
-        box.appendChild(a);
-    }
-});
-
-syncUI();
-loadPalette().then(raw => {
-    pal = raw.filter(e => {
-        if (e.variant != null) { skipped++; return false; }
-        return !NON.test(e.id.replace('minecraft:', ''));
-    }).map(e => ({ id: e.id, n: e.id.replace('minecraft:', ''), side: rgb(e.side), up: rgb(e.up) }));
-    $('loadsp').remove();
-    dirty = true;
-    update();
-}).catch(err => {
-    $('loadsp').remove();
-    showModal('Palette not found', err.message);
-});
-</script>
-</body>
-</html>
+    const push = (x, y,
