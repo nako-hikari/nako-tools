@@ -6,8 +6,6 @@
 <title>Bedrock Pixel Art Generator | Nako Hikari</title>
 <link rel="stylesheet" href="/css/nako.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/gh/nako-hikari/assets@main/css/nako.css';">
 <style>
-body { background: transparent; }
-.hero { display: grid; gap: var(--space-md); max-width: 46rem; }
 .studio { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: var(--space-lg); align-items: start; }
 .stack { display: grid; gap: var(--space-md); }
 .field { display: grid; gap: var(--space-xs); }
@@ -16,16 +14,18 @@ body { background: transparent; }
 #pv { width: 100%; height: auto; display: block; image-rendering: pixelated; cursor: grab; touch-action: none; }
 #use { list-style: none; margin: 0; padding: 0; max-height: 18rem; overflow: auto; display: grid; gap: var(--space-xs); }
 #use li { display: flex; justify-content: space-between; gap: var(--space-sm); }
-#files { display: grid; gap: var(--space-xs); }
+#files { display: grid; gap: var(--space-sm); }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-sm); }
+.stats > div { background: var(--input-bg); border: var(--border-width) solid var(--border-color); border-radius: var(--radius-sm); padding: var(--space-sm); }
+.stat-number { font-size: var(--fs-lg); font-weight: var(--fw-semibold); color: var(--text-bright); }
+.stat-label { font-size: var(--fs-xs); color: var(--text-muted); }
+.file-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); flex-wrap: wrap; background: var(--input-bg); border: var(--border-width) solid var(--border-color); border-radius: var(--radius-sm); padding: var(--space-sm) var(--space-md); }
+.file-row .file-desc { color: var(--text-muted); font-size: var(--fs-xs); }
 input[type="range"] { accent-color: var(--accent-dark); }
-.band { width: 100vw; margin-left: calc(50% - 50vw); padding: 0 var(--space-lg); }
-@media (max-width: 860px) { .studio { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 860px) { .studio { grid-template-columns: minmax(0, 1fr); } .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>
 </head>
 <body>
-<div class="mesh-bg"></div>
-<div class="grain-overlay"></div>
-
 <div class="wrapper">
     <div class="theme-toggle-row">
         <button class="theme-toggle interactive" onclick="toggleTheme()" aria-label="Toggle theme">
@@ -33,17 +33,13 @@ input[type="range"] { accent-color: var(--accent-dark); }
         </button>
     </div>
 
-    <header class="hero">
-        <p class="eyebrow">Bedrock pixel art generator</p>
-        <h1 class="display">Pixel art that builds with <span class="text-highlight">real Bedrock block IDs</span></h1>
-        <p>Drop in an image, edit, and export as mcfunction.</p>
-    </header>
+    <h1>Bedrock Pixel Art</h1>
 
     <div class="studio">
         <section class="card stack">
             <canvas id="pv" width="64" height="64"></canvas>
             <p id="hint">Choose an image to see the preview.</p>
-            <div class="stat-grid">
+            <div class="stats">
                 <div><div class="stat-number" id="sSize">0</div><div class="stat-label">Size in blocks</div></div>
                 <div><div class="stat-number" id="sBlocks">0</div><div class="stat-label">Blocks</div></div>
                 <div><div class="stat-number" id="sTypes">0</div><div class="stat-label">Block types</div></div>
@@ -58,7 +54,7 @@ input[type="range"] { accent-color: var(--accent-dark); }
                 <h2>Image</h2>
                 <input type="file" id="file" accept="image/*" hidden>
                 <div class="row">
-                    <button class="primary gradient pill interactive" id="pick"><img class="icon icon-sm" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/upload.png" alt=""> Choose image</button>
+                    <button class="primary interactive" id="pick"><img class="icon icon-sm" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/upload.png" alt=""> Choose image</button>
                 </div>
                 <label class="field">Fit
                     <select id="fit"><option value="crop">Crop to fill, no stretching</option><option value="stretch">Stretch to size</option></select>
@@ -67,7 +63,7 @@ input[type="range"] { accent-color: var(--accent-dark); }
                     <input type="range" id="zoom" min="100" max="800" value="100">
                 </label>
                 <label class="field"><span><input type="checkbox" id="drag" checked> Drag the preview to move the crop, scroll or pinch to zoom</span></label>
-                <div class="row"><button class="secondary pill interactive" id="reset">Reset crop</button></div>
+                <div class="row"><button class="secondary interactive" id="reset">Reset crop</button></div>
             </section>
 
             <section class="card stack">
@@ -119,7 +115,7 @@ input[type="range"] { accent-color: var(--accent-dark); }
                     <label class="field">Map zoom
                         <select id="ms"><option value="1">Basic, 1 block per pixel</option><option value="2">Upgraded 2x, wider area</option><option value="4">Upgraded 4x, wider area</option><option value="8">Upgraded 8x, wider area</option></select>
                     </label>
-                    <div class="row"><button class="secondary pill interactive" id="match">Match image ratio</button></div>
+                    <div class="row"><button class="secondary interactive" id="match">Match image ratio</button></div>
                 </div>
             </section>
 
@@ -138,7 +134,7 @@ input[type="range"] { accent-color: var(--accent-dark); }
                     </select>
                 </label>
                 <label class="field">Leave out words
-                    <input type="text" id="excl" placeholder="ore, nether...">
+                    <input type="text" id="excl" placeholder="ore, glow, nether">
                 </label>
                 <label class="field"><span><input type="checkbox" id="dither"> Dithering</span></label>
                 <div class="spinner-inline" id="loadsp"></div>
@@ -146,30 +142,33 @@ input[type="range"] { accent-color: var(--accent-dark); }
 
             <section class="card stack">
                 <h2>Export</h2>
-                <div class="row"><button class="primary gradient pill interactive" id="exp"><img class="icon icon-sm" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/file_download.png" alt=""> Make mcfunction</button></div>
+                <div class="row"><button class="primary interactive" id="exp"><img class="icon icon-sm" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/file_download.png" alt=""> Make mcfunction</button></div>
                 <div id="files"></div>
                 <p id="runhint"></p>
             </section>
         </div>
     </div>
 
-    <div class="footer-editorial">
-        <p class="footer-editorial-cta">Now go build it.</p>
-        <div class="footer-editorial-socials">
-            <a href="https://github.com/nako-hikari/" target="_blank" class="social" aria-label="GitHub">
+    <div class="footer">
+        <div class="footer-title">Nako Hikari</div>
+        <div class="footer-links">
+            <a href="https://github.com/nako-hikari/" target="_blank" class="social">
                 <img src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/github.png" alt="GitHub">
+                GitHub
             </a>
-            <a href="https://m.youtube.com/@NaCryst" target="_blank" class="social" aria-label="YouTube">
+            <a href="https://m.youtube.com/@NaCryst" target="_blank" class="social">
                 <img src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/youtube.png" alt="YouTube">
+                YouTube
             </a>
-            <a href="https://www.tiktok.com/@nako_hikari_mc" target="_blank" class="social" aria-label="TikTok">
+            <a href="https://www.tiktok.com/@nako_hikari_mc" target="_blank" class="social">
                 <img src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/tiktok.png" alt="TikTok">
+                TikTok
             </a>
-            <a href="https://ko-fi.com/arialicee" target="_blank" class="social kofi" aria-label="Support on Ko-fi">
+            <a href="https://ko-fi.com/arialicee" target="_blank" class="social kofi">
                 <img src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/kofi.png" alt="Ko-fi">
+                Support me on Ko-fi
             </a>
         </div>
-        <p class="footer-editorial-fine">Nako Hikari</p>
     </div>
 </div>
 
@@ -320,7 +319,7 @@ async function loadPalette() {
         try {
             const r = await fetch(u);
             if (r.ok) return await r.json();
-        } catch (e) {}
+        } catch (e) { console.error(e); }
     }
     throw new Error('block-pallete.json could not be loaded from the site or from GitHub.');
 }
@@ -372,4 +371,343 @@ function nearest(r, g, b) {
 function quantize(d, W, H, dither) {
     const q = new Int32Array(W * H);
     const buf = dither ? Float32Array.from(d) : d;
-    const push = (x, y,
+    const push = (x, y, e, f) => {
+        if (x < 0 || x >= W || y >= H) return;
+        const i = (y * W + x) * 4;
+        buf[i] += e[0] * f; buf[i + 1] += e[1] * f; buf[i + 2] += e[2] * f;
+    };
+    for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+            const i = (y * W + x) * 4;
+            const r = clamp(buf[i]), g = clamp(buf[i + 1]), b = clamp(buf[i + 2]);
+            const j = nearest(r, g, b);
+            q[y * W + x] = j;
+            if (dither) {
+                const c = cand.items[j].rgb, e = [r - c[0], g - c[1], b - c[2]];
+                push(x + 1, y, e, 7 / 16); push(x - 1, y + 1, e, 3 / 16);
+                push(x, y + 1, e, 5 / 16); push(x + 1, y + 1, e, 1 / 16);
+            }
+        }
+    }
+    return q;
+}
+
+function commands(mode, face, W, H, k, q) {
+    const items = cand.items, out = [], use = new Map();
+    const stair = mode === 'stair', floorish = mode !== 'wall';
+    const maxRun = Math.max(1, Math.floor(30000 / (k * k)));
+    const hts = new Int32Array(W * H), base = new Int32Array(W);
+    let maxH = 0;
+    if (stair) {
+        for (let x = 0; x < W; x++) {
+            let c = 0, lo = 0;
+            for (let y = 0; y < H; y++) {
+                const s = items[q[y * W + x]].sh;
+                c += s === 2 ? 1 : s === 0 ? -1 : 0;
+                hts[y * W + x] = c;
+                if (c < lo) lo = c;
+            }
+            for (let y = 0; y < H; y++) {
+                hts[y * W + x] -= lo;
+                if (hts[y * W + x] > maxH) maxH = hts[y * W + x];
+            }
+            base[x] = -lo;
+            if (base[x] > maxH) maxH = base[x];
+        }
+    }
+    const at = (u, v, w) => floorish ? [u, v, w] :
+        face === 'south' ? [u, v, 0] : face === 'north' ? [-u, v, 0] : face === 'east' ? [0, v, -u] : [0, v, u];
+    const s = p => p.map(v => v ? '~' + v : '~').join(' ');
+    for (let y = stair ? -1 : 0; y < H; y++) {
+        const yy = Math.max(y, 0), ref = y < 0;
+        let x = 0;
+        while (x < W) {
+            const id = items[q[yy * W + x]].id, h = ref ? base[x] : hts[yy * W + x];
+            let e = x + 1;
+            while (e < W && e - x < maxRun && items[q[yy * W + e]].id === id && (ref ? base[e] : hts[yy * W + e]) === h) e++;
+            const v = floorish ? h : H - 1 - y;
+            const w0 = ref ? -1 : y * k, w1 = ref ? -1 : y * k + k - 1;
+            const a = at(x * k, v, w0), b = at(e * k - 1, v, w1);
+            out.push((a.every((c, i) => c === b[i]) ? 'setblock ' + s(a) : 'fill ' + s(a) + ' ' + s(b)) + ' ' + id);
+            use.set(id, (use.get(id) || 0) + (e - x) * k * (ref ? 1 : k));
+            x = e;
+        }
+    }
+    return { out, use, maxH };
+}
+
+function paint(W, H, q) {
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const cx = c.getContext('2d'), id = cx.createImageData(W, H);
+    for (let i = 0; i < W * H; i++) {
+        const col = cand.items[q[i]].rgb;
+        id.data[i * 4] = col[0]; id.data[i * 4 + 1] = col[1]; id.data[i * 4 + 2] = col[2]; id.data[i * 4 + 3] = 255;
+    }
+    cx.putImageData(id, 0, 0);
+    const sc = Math.max(1, Math.min(8, Math.floor(960 / W)));
+    const pv = $('pv');
+    pv.width = W * sc; pv.height = H * sc;
+    const p = pv.getContext('2d');
+    p.imageSmoothingEnabled = false;
+    p.drawImage(c, 0, 0, W * sc, H * sc);
+    const mode = $('mode').value;
+    if (mode === 'map' || mode === 'stair') {
+        p.strokeStyle = 'rgba(255,255,255,0.7)';
+        p.lineWidth = Math.max(1, sc);
+        for (let x = 128; x < W; x += 128) { p.beginPath(); p.moveTo(x * sc, 0); p.lineTo(x * sc, H * sc); p.stroke(); }
+        for (let y = 128; y < H; y += 128) { p.beginPath(); p.moveTo(0, y * sc); p.lineTo(W * sc, y * sc); p.stroke(); }
+    }
+}
+
+function update() {
+    if (!img || !pal.length) return;
+    if (dirty) { buildCand(); dirty = false; }
+    const mode = $('mode').value, map = mode === 'map' || mode === 'stair';
+    if (!cand.items.length) {
+        $('hint').textContent = 'No blocks match this palette. Try another preset or fewer excluded words.';
+        res = null;
+        return;
+    }
+    const k = map ? +$('ms').value : 1;
+    const grid = id => Math.min(8, Math.max(1, Math.round(+$(id).value) || 1)) * 128;
+    const W = map ? grid('mx') : dimOf(+$('w').value || 64);
+    const H = map ? grid('my') : dimOf(+$('h').value || 64);
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const cx = c.getContext('2d', { willReadFrequently: true });
+    cx.fillStyle = '#fff';
+    cx.fillRect(0, 0, W, H);
+    cx.imageSmoothingQuality = 'high';
+    lastWin = windowRect(W, H);
+    cx.drawImage(img, lastWin.x, lastWin.y, lastWin.w, lastWin.h, 0, 0, W, H);
+    const q = quantize(cx.getImageData(0, 0, W, H).data, W, H, $('dither').checked);
+    const r = commands(mode, $('face').value, W, H, k, q);
+    res = { out: r.out };
+    paint(W, H, q);
+    let total = 0;
+    r.use.forEach(v => total += v);
+    $('sSize').textContent = (W * k) + ' x ' + (H * k);
+    $('sBlocks').textContent = total.toLocaleString();
+    $('sTypes').textContent = r.use.size;
+    $('sCmds').textContent = r.out.length.toLocaleString();
+    const list = $('use');
+    list.innerHTML = '';
+    [...r.use.entries()].sort((a, b) => b[1] - a[1]).forEach(([id, n]) => {
+        const li = document.createElement('li');
+        const a = document.createElement('span'), b = document.createElement('span');
+        a.textContent = id.replace('minecraft:', '');
+        b.textContent = n.toLocaleString() + ' (' + Math.ceil(n / 64) + ' stacks)';
+        li.append(a, b);
+        list.appendChild(li);
+    });
+    let hint = map ? $('mx').value + ' x ' + $('my').value + ' maps, ' + (W * k) + ' x ' + (H * k) + ' blocks.' : '';
+    if (mode === 'stair') hint += ' Height range ' + (r.maxH + 1) + ' blocks, plus a reference row one block north of the art.';
+    if (skipped) hint += ' ' + skipped + ' variant entries in the palette were skipped.';
+    $('hint').textContent = hint || 'Preview of the build.';
+}
+
+function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(update, 80);
+}
+
+function syncUI() {
+    const mode = $('mode').value, map = mode === 'map' || mode === 'stair';
+    $('gFace').hidden = mode !== 'wall';
+    $('gSize').hidden = map;
+    $('gMap').hidden = !map;
+    $('gAsp').hidden = $('aspect').value !== 'custom';
+    document.querySelectorAll('output').forEach(o => { o.textContent = $(o.dataset.for).value; });
+    $('runhint').textContent = mode === 'wall'
+        ? 'Stand on the bottom left block as the viewer sees it, then run the function.'
+        : 'Stand on the northwest corner of the build area, then run the function.';
+}
+
+['mode', 'face', 'mx', 'my', 'ms', 'fit', 'dither'].forEach(id => {
+    $(id).addEventListener('input', () => { syncUI(); schedule(); });
+});
+['mode', 'preset', 'excl'].forEach(id => {
+    $(id).addEventListener('input', () => { dirty = true; syncUI(); schedule(); });
+});
+
+$('pick').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', () => {
+    const f = $('file').files[0];
+    if (!f) return;
+    const im = new Image();
+    im.onload = () => {
+        img = im;
+        resetCrop();
+        fromWidth(+$('w').value);
+        syncUI();
+        update();
+    };
+    im.onerror = () => showModal('Image error', 'That file could not be read as an image.');
+    im.src = URL.createObjectURL(f);
+});
+$('match').addEventListener('click', () => {
+    if (!img) return;
+    $('my').value = Math.min(8, Math.max(1, Math.round($('mx').value * img.height / img.width)));
+    schedule();
+});
+
+$('exp').addEventListener('click', () => {
+    if (!res) { showModal('Nothing to export', 'Choose an image and a palette with at least one matching block first.'); return; }
+    const blob = new Blob([res.out.join('\n')], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const name = 'pixelart_' + $('mode').value + '.mcfunction';
+    const box = $('files');
+    box.innerHTML = '<div class="file-row"><div><div class="file-name"></div><div class="file-desc"></div></div><button class="secondary interactive"><img class="icon icon-sm" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/download.png" alt=""> Download</button></div>';
+    box.querySelector('.file-name').textContent = name;
+    let desc = res.out.length.toLocaleString() + ' commands, ' + Math.max(1, Math.round(blob.size / 1024)).toLocaleString() + ' KB, one file.';
+    if (res.out.length > 10000) desc += ' This is over 10,000 commands, which Bedrock may refuse to run in one function.';
+    box.querySelector('.file-desc').textContent = desc;
+    box.querySelector('button').addEventListener('click', () => {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = name;
+        a.click();
+    });
+});
+
+const dimOf = v => Math.min(1024, Math.max(8, Math.round(v)));
+
+function ratio() {
+    const a = $('aspect').value;
+    if (a === 'free') return null;
+    if (a === 'image') return img ? img.width / img.height : 1;
+    if (a === 'custom') return Math.max(1, +$('ax').value || 1) / Math.max(1, +$('ay').value || 1);
+    const [x, y] = a.split(':');
+    return x / y;
+}
+
+function fromWidth(w) {
+    const r = ratio();
+    w = dimOf(w || 64);
+    $('w').value = w;
+    $('h').value = r ? dimOf(w / r) : dimOf(+$('h').value || w);
+    $('size').value = Math.min(512, w);
+}
+
+function fromHeight(h) {
+    const r = ratio();
+    h = dimOf(h || 64);
+    $('h').value = h;
+    if (r) {
+        const w = dimOf(h * r);
+        $('w').value = w;
+        $('size').value = Math.min(512, w);
+    }
+}
+
+function windowRect(W, H) {
+    let bw = img.width, bh = img.height;
+    if ($('fit').value === 'crop') {
+        const t = W / H;
+        if (bw / bh > t) bw = bh * t; else bh = bw / t;
+    }
+    const w = bw / zoom, h = bh / zoom;
+    const x = Math.min(img.width - w, Math.max(0, ccx - w / 2));
+    const y = Math.min(img.height - h, Math.max(0, ccy - h / 2));
+    ccx = x + w / 2;
+    ccy = y + h / 2;
+    return { x, y, w, h };
+}
+
+function resetCrop() {
+    if (!img) return;
+    ccx = img.width / 2;
+    ccy = img.height / 2;
+    zoom = 1;
+    $('zoom').value = 100;
+}
+
+function setZoom(z) {
+    zoom = Math.min(8, Math.max(1, z));
+    $('zoom').value = Math.round(zoom * 100);
+    syncUI();
+    schedule();
+}
+
+$('size').addEventListener('input', () => { fromWidth(+$('size').value); syncUI(); schedule(); });
+$('w').addEventListener('input', () => {
+    const w = +$('w').value, r = ratio();
+    if (w < 8) return;
+    if (r) $('h').value = dimOf(w / r);
+    $('size').value = Math.min(512, w);
+    syncUI();
+    schedule();
+});
+$('h').addEventListener('input', () => {
+    const h = +$('h').value, r = ratio();
+    if (h < 8) return;
+    if (r) { $('w').value = dimOf(h * r); $('size').value = Math.min(512, +$('w').value); }
+    syncUI();
+    schedule();
+});
+$('w').addEventListener('change', () => { fromWidth(+$('w').value); schedule(); });
+$('h').addEventListener('change', () => { fromHeight(+$('h').value); schedule(); });
+['aspect', 'ax', 'ay'].forEach(id => {
+    $(id).addEventListener('input', () => { fromWidth(+$('w').value); syncUI(); schedule(); });
+});
+$('zoom').addEventListener('input', () => setZoom(+$('zoom').value / 100));
+$('reset').addEventListener('click', () => { resetCrop(); syncUI(); schedule(); });
+
+const pv = $('pv'), ptrs = new Map();
+let pinch = 0;
+const dragging = () => $('drag').checked;
+pv.addEventListener('pointerdown', e => {
+    if (!img || !dragging()) return;
+    pv.setPointerCapture(e.pointerId);
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    pinch = 0;
+});
+pv.addEventListener('pointermove', e => {
+    const p = ptrs.get(e.pointerId);
+    if (!p || !lastWin) return;
+    const r = pv.getBoundingClientRect();
+    if (ptrs.size === 1) {
+        ccx -= (e.clientX - p.x) * lastWin.w / r.width;
+        ccy -= (e.clientY - p.y) * lastWin.h / r.height;
+    }
+    p.x = e.clientX;
+    p.y = e.clientY;
+    if (ptrs.size === 2) {
+        const [a, b] = [...ptrs.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinch) setZoom(zoom * d / pinch);
+        pinch = d;
+        return;
+    }
+    schedule();
+});
+const endPointer = e => { ptrs.delete(e.pointerId); pinch = 0; };
+pv.addEventListener('pointerup', endPointer);
+pv.addEventListener('pointercancel', endPointer);
+pv.addEventListener('wheel', e => {
+    if (!img || !dragging()) return;
+    e.preventDefault();
+    setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
+}, { passive: false });
+$('drag').addEventListener('input', () => {
+    pv.style.touchAction = dragging() ? 'none' : 'auto';
+    pv.style.cursor = dragging() ? 'grab' : 'default';
+});
+
+syncUI();
+loadPalette().then(raw => {
+    pal = raw.filter(e => {
+        if (e.variant != null) { skipped++; return false; }
+        return !NON.test(e.id.replace('minecraft:', ''));
+    }).map(e => ({ id: e.id, n: e.id.replace('minecraft:', ''), side: rgb(e.side), up: rgb(e.up) }));
+    $('loadsp').remove();
+    dirty = true;
+    update();
+}).catch(err => {
+    $('loadsp').remove();
+    showModal('Palette not found', err.message);
+});
+</script>
+</body>
+</html>
