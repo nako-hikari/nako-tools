@@ -142,6 +142,10 @@ input[type="range"] { accent-color: var(--accent-dark); }
 
             <section class="card stack">
                 <h2>Export</h2>
+                <label class="field">Name (required)<input type="text" id="pname" maxlength="40" placeholder="angel-wings"></label>
+                <label class="field">Split into
+                    <select id="splitn"><option value="0">Automatic</option><option value="2">At least 2 functions</option><option value="4">At least 4 functions</option><option value="6">At least 6 functions</option><option value="8">At least 8 functions</option><option value="12">At least 12 functions</option><option value="16">At least 16 functions</option></select>
+                </label>
                 <div class="row"><button class="primary interactive" id="exp"><img class="icon icon-sm" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/file_download.png" alt=""> Make mcfunction</button></div>
                 <div id="files"></div>
                 <p id="runhint"></p>
@@ -185,6 +189,7 @@ input[type="range"] { accent-color: var(--accent-dark); }
     </div>
 </div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
 function toggleTheme() {
     const root = document.documentElement;
@@ -262,7 +267,7 @@ const PALETTE_URLS = [
     '/assets/minecraft/block-pallete.json',
     'https://raw.githubusercontent.com/nako-hikari/nako-tools/refs/heads/main/assets/minecraft/block-pallete.json'
 ];
-const NON = /slab|stairs|fence|wall|door|button|pressure_plate|sign|banner|_bed$|^bed$|torch|lantern|candle|carpet|pane|rail|sapling|flower|tulip|orchid|allium|azalea|bush|fern|vine|lily|_fan$|head|skull|cake|pot|anvil|chest|barrel|furnace|smoker|blast|loom|grindstone|lectern|campfire|conduit|beacon|bell|chain|rod|piston|dispenser|dropper|observer|hopper|cauldron|composter|jukebox|command|barrier|spawner|structure|jigsaw|light_block|portal|gateway|frame|sculk_sensor|shrieker|crafter|vault|trial|tnt|infested|glazed|enchanting|brewing|pointed_dripstone|amethyst_cluster|amethyst_bud|crop|wheat|carrots|potatoes|beetroot|melon_stem|pumpkin_stem|sweet_berry|cocoa|kelp|seagrass|sea_pickle|egg|web|scaffolding|ladder|lever|tripwire|redstone_wire|comparator|repeater|daylight|target|lightning|bamboo|cactus|snow_layer|water|lava|fire|^air$|bedrock|reinforced|border|deny|allow|moving|powered|lit_/;
+const NON = /shelf|shulker|slab|stairs|fence|wall|door|button|pressure_plate|sign|banner|_bed$|^bed$|torch|lantern|candle|carpet|pane|rail|sapling|flower|tulip|orchid|allium|azalea|bush|fern|vine|lily|_fan$|head|skull|cake|pot|anvil|chest|barrel|furnace|smoker|blast|loom|grindstone|lectern|campfire|conduit|beacon|bell|chain|rod|piston|dispenser|dropper|observer|hopper|cauldron|composter|jukebox|command|barrier|spawner|structure|jigsaw|light_block|portal|gateway|frame|sculk_sensor|shrieker|crafter|vault|trial|tnt|infested|glazed|enchanting|brewing|pointed_dripstone|amethyst_cluster|amethyst_bud|crop|wheat|carrots|potatoes|beetroot|melon_stem|pumpkin_stem|sweet_berry|cocoa|kelp|seagrass|sea_pickle|egg|web|scaffolding|ladder|lever|tripwire|redstone_wire|comparator|repeater|daylight|target|lightning|bamboo|cactus|snow_layer|water|lava|fire|^air$|bedrock|reinforced|border|deny|allow|moving|powered|lit_/;
 const FALL = /^(red_)?sand$|^gravel$|concrete_powder|anvil|dragon_egg|suspicious_/;
 const NATURAL = /^(stone|cobblestone|dirt|coarse_dirt|podzol|clay|mud|packed_mud|sandstone|red_sandstone|granite|diorite|andesite|tuff|calcite|deepslate|netherrack|basalt|smooth_basalt|blackstone|end_stone|snow|terracotta|moss_block|mycelium)$|_log$|_planks$|_wood$/;
 const PRESETS = {
@@ -392,18 +397,15 @@ function quantize(d, W, H, dither) {
     return q;
 }
 
-function commands(mode, face, W, H, k, q) {
-    const items = cand.items, out = [], use = new Map();
-    const stair = mode === 'stair', floorish = mode !== 'wall';
-    const maxRun = Math.max(1, Math.floor(30000 / (k * k)));
-    const hts = new Int32Array(W * H), base = new Int32Array(W);
+function heightsOf(mode, W, H, q) {
+    const items = cand.items, hts = new Int32Array(W * H), base = new Int32Array(W);
     let maxH = 0;
-    if (stair) {
+    if (mode === 'stair') {
         for (let x = 0; x < W; x++) {
             let c = 0, lo = 0;
             for (let y = 0; y < H; y++) {
-                const s = items[q[y * W + x]].sh;
-                c += s === 2 ? 1 : s === 0 ? -1 : 0;
+                const sh = items[q[y * W + x]].sh;
+                c += sh === 2 ? 1 : sh === 0 ? -1 : 0;
                 hts[y * W + x] = c;
                 if (c < lo) lo = c;
             }
@@ -415,25 +417,89 @@ function commands(mode, face, W, H, k, q) {
             if (base[x] > maxH) maxH = base[x];
         }
     }
-    const at = (u, v, w) => floorish ? [u, v, w] :
-        face === 'south' ? [u, v, 0] : face === 'north' ? [-u, v, 0] : face === 'east' ? [0, v, -u] : [0, v, u];
+    return { hts, base, maxH };
+}
+
+function emitRect(c, x0, x1, y0, y1) {
+    const { mode, face, W, H, k, q, hts, base } = c, items = cand.items;
+    const out = [], use = new Map();
+    const stair = mode === 'stair', floorish = mode !== 'wall';
+    const maxRun = Math.max(1, Math.floor(30000 / (k * k)));
+    const at = (u, v, w) => floorish ? [u + 1, v, w + 1] :
+        face === 'south' ? [u + 1, v, -1] : face === 'north' ? [-(u + 1), v, 1] : face === 'east' ? [-1, v, -(u + 1)] : [1, v, u + 1];
     const s = p => p.map(v => v ? '~' + v : '~').join(' ');
-    for (let y = stair ? -1 : 0; y < H; y++) {
-        const yy = Math.max(y, 0), ref = y < 0;
-        let x = 0;
-        while (x < W) {
-            const id = items[q[yy * W + x]].id, h = ref ? base[x] : hts[yy * W + x];
+    const put = (a, b, id, n) => {
+        out.push((a.every((v, i) => v === b[i]) ? 'setblock ' + s(a) : 'fill ' + s(a) + ' ' + s(b)) + ' ' + id);
+        use.set(id, (use.get(id) || 0) + n);
+    };
+    if (stair && y0 === 0) {
+        let x = x0;
+        while (x < x1) {
+            const id = items[q[x]].id, h = base[x];
             let e = x + 1;
-            while (e < W && e - x < maxRun && items[q[yy * W + e]].id === id && (ref ? base[e] : hts[yy * W + e]) === h) e++;
-            const v = floorish ? h : H - 1 - y;
-            const w0 = ref ? -1 : y * k, w1 = ref ? -1 : y * k + k - 1;
-            const a = at(x * k, v, w0), b = at(e * k - 1, v, w1);
-            out.push((a.every((c, i) => c === b[i]) ? 'setblock ' + s(a) : 'fill ' + s(a) + ' ' + s(b)) + ' ' + id);
-            use.set(id, (use.get(id) || 0) + (e - x) * k * (ref ? 1 : k));
+            while (e < x1 && e - x < maxRun && items[q[e]].id === id && base[e] === h) e++;
+            put(at(x * k, h, -1), at(e * k - 1, h, -1), id, (e - x) * k);
             x = e;
         }
     }
-    return { out, use, maxH };
+    const flush = r => {
+        const a = floorish ? at(r.x * k, r.h, r.ya * k) : at(r.x * k, H - 1 - r.ya, 0);
+        const b = floorish ? at(r.e * k - 1, r.h, r.yb * k + k - 1) : at(r.e * k - 1, H - 1 - r.yb, 0);
+        put(a, b, r.id, (r.e - r.x) * k * (r.yb - r.ya + 1) * k);
+    };
+    let open = new Map();
+    for (let y = y0; y < y1; y++) {
+        const next = new Map();
+        let x = x0;
+        while (x < x1) {
+            const i = y * W + x, id = items[q[i]].id, h = hts[i];
+            let e = x + 1;
+            while (e < x1 && e - x < maxRun && items[q[y * W + e]].id === id && hts[y * W + e] === h) e++;
+            const key = x + ':' + e + ':' + id + ':' + h;
+            const prev = open.get(key);
+            if (prev && (prev.e - prev.x) * k * (y - prev.ya + 1) * k <= 30000) {
+                prev.yb = y;
+                next.set(key, prev);
+                open.delete(key);
+            } else {
+                next.set(key, { x, e, id, h, ya: y, yb: y });
+            }
+            x = e;
+        }
+        open.forEach(flush);
+        open = next;
+    }
+    open.forEach(flush);
+    return { out, use };
+}
+
+function gridFor(n, W, H) {
+    let best = null;
+    for (let p = n; p <= n + 3; p++) {
+        for (let c = 1; c <= p; c++) {
+            if (p % c) continue;
+            const r = p / c;
+            if (c > W || r > H) continue;
+            const score = Math.abs(Math.log((W / c) / (H / r))) + 0.15 * (p - n);
+            if (!best || score < best.score) best = { c, r, score };
+        }
+    }
+    return best || { c: 1, r: n };
+}
+
+const cut = (len, n) => Array.from({ length: n + 1 }, (_, i) => Math.round(len * i / n));
+
+function buildParts(ctx, start) {
+    for (let n = start; n <= 64; n++) {
+        const g = gridFor(n, ctx.W, ctx.H);
+        const xs = cut(ctx.W, g.c), ys = cut(ctx.H, g.r);
+        const bands = [...Array(g.r).keys()];
+        const order = ctx.mode === 'wall' ? bands.reverse() : bands;
+        const parts = [];
+        for (const b of order) for (let a = 0; a < g.c; a++) parts.push(emitRect(ctx, xs[a], xs[a + 1], ys[b], ys[b + 1]));
+        if (parts.every(p => p.out.length <= 9500)) return { parts, g };
+    }
+    return null;
 }
 
 function paint(W, H, q) {
@@ -482,8 +548,11 @@ function update() {
     lastWin = windowRect(W, H);
     cx.drawImage(img, lastWin.x, lastWin.y, lastWin.w, lastWin.h, 0, 0, W, H);
     const q = quantize(cx.getImageData(0, 0, W, H).data, W, H, $('dither').checked);
-    const r = commands(mode, $('face').value, W, H, k, q);
-    res = { out: r.out };
+    const hh = heightsOf(mode, W, H, q);
+    const ctx = { mode, face: $('face').value, W, H, k, q, hts: hh.hts, base: hh.base };
+    const r = emitRect(ctx, 0, W, 0, H);
+    r.maxH = hh.maxH;
+    res = { out: r.out, ctx };
     paint(W, H, q);
     let total = 0;
     r.use.forEach(v => total += v);
@@ -503,6 +572,8 @@ function update() {
     });
     let hint = map ? $('mx').value + ' x ' + $('my').value + ' maps, ' + (W * k) + ' x ' + (H * k) + ' blocks.' : '';
     if (mode === 'stair') hint += ' Height range ' + (r.maxH + 1) + ' blocks, plus a reference row one block north of the art.';
+    const far = mode === 'wall' ? W + 1 : Math.max(W, H) * k + 1;
+    if (far > 32) hint += ' Farthest block is ' + far + ' blocks from you, so your simulation distance needs to reach about ' + (Math.ceil(far / 16) + 1) + ' chunks or the far edge will not place.';
     if (skipped) hint += ' ' + skipped + ' variant entries in the palette were skipped.';
     $('hint').textContent = hint || 'Preview of the build.';
 }
@@ -519,9 +590,11 @@ function syncUI() {
     $('gMap').hidden = !map;
     $('gAsp').hidden = $('aspect').value !== 'custom';
     document.querySelectorAll('output').forEach(o => { o.textContent = $(o.dataset.for).value; });
-    $('runhint').textContent = mode === 'wall'
-        ? 'Stand on the bottom left block as the viewer sees it, then run the function.'
-        : 'Stand on the northwest corner of the build area, then run the function.';
+    const LOOK = { south: 'north', north: 'south', east: 'west', west: 'east' };
+    $('runhint').textContent = (mode === 'wall'
+        ? 'Stand looking ' + LOOK[$('face').value] + '. The wall starts one block ahead of you and one block to your right.'
+        : 'The build starts one block east and one block south of you, and grows east and south.')
+        + ' Run every function from this same spot in numeric order, and wait for each one to finish.';
 }
 
 ['mode', 'face', 'mx', 'my', 'ms', 'fit', 'dither'].forEach(id => {
@@ -552,23 +625,54 @@ $('match').addEventListener('click', () => {
     schedule();
 });
 
+const PREFIX = { wall: 'pxartw', floor: 'pxartf', map: 'pxartm', stair: 'pxarts' };
+
+function saveBlob(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+function fileRow(title, desc, label, onClick) {
+    const row = document.createElement('div');
+    row.className = 'file-row';
+    row.innerHTML = '<div><div class="file-name"></div><div class="file-desc"></div></div><button class="secondary interactive"><img class="icon icon-sm" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/download.png" alt=""> </button>';
+    row.querySelector('.file-name').textContent = title;
+    row.querySelector('.file-desc').textContent = desc;
+    const b = row.querySelector('button');
+    b.append(label);
+    b.addEventListener('click', onClick);
+    return row;
+}
+
 $('exp').addEventListener('click', () => {
     if (!res) { showModal('Nothing to export', 'Choose an image and a palette with at least one matching block first.'); return; }
-    const blob = new Blob([res.out.join('\n')], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const name = 'pixelart_' + $('mode').value + '.mcfunction';
+    const name = $('pname').value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
+    if (!name) { showModal('Name needed', 'Type a name for the function files first.'); $('pname').focus(); return; }
+    const base = 'nako-' + PREFIX[$('mode').value] + '-' + name;
     const box = $('files');
-    box.innerHTML = '<div class="file-row"><div><div class="file-name"></div><div class="file-desc"></div></div><button class="secondary interactive"><img class="icon icon-sm" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/download.png" alt=""> Download</button></div>';
-    box.querySelector('.file-name').textContent = name;
-    let desc = res.out.length.toLocaleString() + ' commands, ' + Math.max(1, Math.round(blob.size / 1024)).toLocaleString() + ' KB, one file.';
-    if (res.out.length > 10000) desc += ' This is over 10,000 commands, which Bedrock may refuse to run in one function.';
-    box.querySelector('.file-desc').textContent = desc;
-    box.querySelector('button').addEventListener('click', () => {
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = name;
-        a.click();
-    });
+    box.innerHTML = '';
+    const total = res.out.length;
+    const single = new Blob([res.out.join('\n')], { type: 'application/octet-stream' });
+    let desc = total.toLocaleString() + ' commands, ' + Math.max(1, Math.round(single.size / 1024)).toLocaleString() + ' KB, one file.';
+    if (total > 10000) desc += ' Over 10,000 commands, so Bedrock may skip or refuse it. Use the zip.';
+    box.appendChild(fileRow(base + '.mcfunction', desc, 'Download', () => saveBlob(single, base + '.mcfunction')));
+    const start = Math.max(+$('splitn').value || 0, Math.ceil(total / 8000));
+    if (start < 2) return;
+    const plan = buildParts(res.ctx, start);
+    if (!plan) { showModal('Too large', 'This build could not be split into functions under the command limit. Try a smaller size.'); return; }
+    const zdesc = plan.parts.length + ' functions in a ' + plan.g.c + ' x ' + plan.g.r + ' grid, numbered ' + base + '-1 to ' + base + '-' + plan.parts.length + '.';
+    box.appendChild(fileRow(base + '.zip', zdesc, 'Download zip', async () => {
+        if (typeof JSZip === 'undefined') { showModal('Zip unavailable', 'The zip library did not load. Check your connection and reload.'); return; }
+        const zip = new JSZip();
+        plan.parts.forEach((p, i) => zip.file(base + '-' + (i + 1) + '.mcfunction', p.out.join('\n')));
+        saveBlob(await zip.generateAsync({ type: 'blob' }), base + '.zip');
+    }));
 });
 
 const dimOf = v => Math.min(1024, Math.max(8, Math.round(v)));
@@ -699,7 +803,8 @@ syncUI();
 loadPalette().then(raw => {
     pal = raw.filter(e => {
         if (e.variant != null) { skipped++; return false; }
-        return !NON.test(e.id.replace('minecraft:', ''));
+        const n = e.id.replace('minecraft:', '');
+        return /^minecraft:[a-z0-9_]+$/.test(e.id) && !NON.test(n) && !FALL.test(n);
     }).map(e => ({ id: e.id, n: e.id.replace('minecraft:', ''), side: rgb(e.side), up: rgb(e.up) }));
     $('loadsp').remove();
     dirty = true;
