@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Tools Library</title>
-<link rel="stylesheet" href="css/nako.css">
+<link rel="stylesheet" href="/css/nako.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/gh/nako-hikari/assets@main/css/nako.css';">
 <link rel="manifest" href="/manifest.json">
 <meta name="theme-color" content="#0e0e11">
 <link rel="apple-touch-icon" href="/icon.png">
@@ -12,152 +12,106 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Tools">
 <style>
-.hero { display: flex; flex-direction: column; gap: var(--space-sm); }
-.eyebrow {
-    font-size: var(--fs-sm);
-    text-transform: uppercase;
-    letter-spacing: var(--ls-wide);
-    color: var(--accent-light);
-    font-weight: var(--fw-semibold);
-}
-
-.breadcrumbs {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: var(--space-xs);
-    font-size: var(--fs-sm);
-}
-.breadcrumbs .crumb {
-    background: none;
-    border: none;
-    padding: 2px var(--space-xs);
-    color: var(--text-clickable-link);
-    font-size: var(--fs-sm);
-    font-weight: var(--fw-regular);
-}
-.breadcrumbs .crumb:hover { color: var(--text-clickable-link-hover); }
-.breadcrumbs .crumb.current { color: var(--text-muted); cursor: default; }
-.breadcrumbs .sep { color: var(--text-disabled); }
-
-.controls { display: flex; gap: var(--space-md); flex-wrap: wrap; }
-.search-box, .sort-box {
-    flex: 1 1 240px;
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    background: var(--input-bg);
-    border: var(--border-width) solid var(--border-color);
-    border-radius: var(--radius-md);
-    padding: var(--space-sm) var(--space-md);
-    transition: border-color var(--transition-fast);
-}
-.sort-box { flex: 0 1 220px; }
-.search-box:focus-within, .sort-box:focus-within {
-    border-color: var(--accent-light);
-    box-shadow: 0 0 0 3px var(--accent-focus-ring);
-}
-.search-box img, .sort-box img { width: 16px; height: 16px; }
-.search-box input {
-    flex: 1; background: transparent; border: none; padding: 0;
-}
-.search-box input:focus { box-shadow: none; }
-.sort-box select { flex: 1; background: transparent; border: none; padding: 0; cursor: pointer; }
-.sort-box select:focus { box-shadow: none; }
-.sort-box select option { background: var(--container-bg); color: var(--text-bright); }
-
-.count-line { font-size: var(--fs-sm); color: var(--text-muted); }
-
-.grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: var(--space-lg);
-}
-
-.tool-card {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--space-sm);
-    text-decoration: none;
-    color: inherit;
-}
-.tool-card .tool-main { display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; }
-.tool-card .tool-name { font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--text-bright); word-break: break-word; }
-.tool-card .tool-date { font-size: var(--fs-xs); color: var(--text-muted); }
-.tool-card .folder-flag { flex-shrink: 0; margin-top: 2px; width: 50px; height: 50px; }
-
-.empty-state, .error-state {
-    text-align: center;
-    padding: var(--space-3xl) var(--space-lg);
-    color: var(--text-muted);
-    font-size: var(--fs-md);
-    border: 1px dashed var(--border-color);
-    border-radius: var(--radius-lg);
-    grid-column: 1 / -1;
-}
-.error-state { color: var(--red); border-color: var(--red); background: var(--red-pale); }
+body { align-items: center; justify-content: flex-start; }
+.row { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
+.spread { justify-content: space-between; }
+.stack { display: flex; flex-direction: column; gap: var(--space-sm); }
+.field { flex: 1 1 220px; display: flex; align-items: center; gap: var(--space-sm); }
+.field input, .field select { flex: 1; min-width: 0; }
+.muted { font-size: var(--fs-sm); color: var(--text-muted); }
+.crumb.current { color: var(--text-muted); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-md); }
+.grid.list { grid-template-columns: 1fr; gap: var(--space-sm); }
+.grid > .full { grid-column: 1 / -1; text-align: center; }
+.tool-card { display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-md); margin: 0; border-left: 4px solid var(--border-color); transition: border-color var(--transition-fast); }
+.tool-card:hover, .tool-card:focus-within { border-left-color: var(--accent-light); }
+.tool-card.folder { border-left-color: var(--accent-dark); }
+.tool-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-md); text-decoration: none; color: inherit; }
+.tool-name { font-weight: var(--fw-semibold); color: var(--text-bright); word-break: break-word; }
+.pin img { opacity: 0.4; }
+.pin.on { background: var(--accent-dark); }
+.pin.on img { opacity: 1; }
 </style>
 </head>
 <body>
 
-<div class="theme-toggle-row">
-    <button class="theme-toggle interactive" onclick="toggleTheme()" aria-label="Toggle theme">
-        <img id="theme-icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/moon.png" alt="">
-    </button>
-</div>
-
 <div class="wrapper">
+    <div class="theme-toggle-row">
+        <button class="theme-toggle interactive" onclick="toggleTheme()" aria-label="Toggle theme">
+            <img id="theme-icon" class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/moon.png" alt="">
+        </button>
+    </div>
 
-    <div class="hero">
-        <div class="eyebrow">Internal</div>
+    <div class="row spread">
         <h1>Tools Library</h1>
+        <span class="badge" id="net"></span>
     </div>
 
-    <div class="breadcrumbs" id="breadcrumbs"></div>
-
-    <div class="controls">
-        <div class="search-box">
+    <div class="card stack">
+        <div class="field">
             <img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/search.png" alt="">
-            <input type="text" id="search-input" placeholder="Search this folder...">
+            <input type="search" id="search" placeholder="Search tools (press /)" aria-label="Search tools">
         </div>
-        <div class="sort-box">
-            <img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/sort.png" alt="">
-            <select id="sort-select">
-                <option value="date-desc">Date added (newest)</option>
-                <option value="date-asc">Date added (oldest)</option>
-                <option value="name-asc">Name (A–Z)</option>
-                <option value="name-desc">Name (Z–A)</option>
-            </select>
+        <div class="row">
+            <div class="field">
+                <img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/sort.png" alt="">
+                <select id="sort" aria-label="Sort">
+                    <option value="date-desc">Newest first</option>
+                    <option value="date-asc">Oldest first</option>
+                    <option value="name-asc">Name (A to Z)</option>
+                    <option value="name-desc">Name (Z to A)</option>
+                </select>
+            </div>
+            <button class="secondary interactive" id="view"></button>
+            <button class="icon-button interactive" id="reload" aria-label="Refresh list">
+                <img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/refresh.png" alt="">
+            </button>
         </div>
     </div>
 
-    <div id="count-line" class="count-line"></div>
+    <div class="row" id="crumbs"></div>
 
-    <div id="grid" class="grid"></div>
+    <div class="row spread">
+        <span class="muted" id="count"></span>
+        <button class="secondary interactive" id="unpin" hidden>Clear pins</button>
+    </div>
+
+    <div class="grid" id="grid"></div>
 
     <div class="footer">
         <div class="footer-title">Nako Hikari</div>
         <div class="footer-links">
             <a href="https://github.com/nako-hikari/" target="_blank" class="social">
-                <img src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/github.svg" alt="GitHub">
+                <img src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/github.png" alt="GitHub">
                 GitHub
             </a>
             <a href="https://m.youtube.com/@NaCryst" target="_blank" class="social">
-                <img src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/youtube.svg" alt="YouTube">
+                <img src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/youtube.png" alt="YouTube">
                 YouTube
             </a>
             <a href="https://www.tiktok.com/@nako_hikari_mc" target="_blank" class="social">
-                <img src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/tiktok.svg" alt="TikTok">
+                <img src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/tiktok.png" alt="TikTok">
                 TikTok
             </a>
             <a href="https://ko-fi.com/arialicee" target="_blank" class="social kofi">
-                <img src="https://raw.githubusercontent.com/nako-hikari/support-files/main/assets/kofi-icon.png" alt="Ko-fi">
+                <img src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/kofi.png" alt="Ko-fi">
                 Support me on Ko-fi
             </a>
         </div>
     </div>
+</div>
 
+<div class="modal-overlay" id="nakoModal">
+    <div class="modal">
+        <div class="modal-header">
+            <h2 class="modal-title" id="nakoModalTitle"></h2>
+            <button class="modal-close interactive" onclick="closeNakoModal()" aria-label="Close">
+                <img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/close.png" alt="">
+            </button>
+        </div>
+        <div class="modal-body" id="nakoModalBody"></div>
+        <div class="modal-footer" id="nakoModalFooter"></div>
+    </div>
 </div>
 
 <script>
@@ -188,13 +142,64 @@ function toggleTheme() {
     }
 })();
 
+function showModal(title, message, options) {
+    options = options || {};
+    document.getElementById('nakoModalTitle').textContent = title;
+    document.getElementById('nakoModalBody').textContent = message;
+
+    const footer = document.getElementById('nakoModalFooter');
+    footer.innerHTML = '';
+
+    if (options.onConfirm) {
+        const cancel = document.createElement('button');
+        cancel.className = 'secondary interactive';
+        cancel.textContent = options.cancelText || 'Cancel';
+        cancel.onclick = closeNakoModal;
+        footer.appendChild(cancel);
+
+        const confirmBtn = document.createElement('button');
+        confirmBtn.className = options.danger ? 'danger interactive' : 'primary interactive';
+        confirmBtn.textContent = options.confirmText || (options.danger ? 'Delete' : 'Confirm');
+        confirmBtn.onclick = () => { closeNakoModal(); options.onConfirm(); };
+        footer.appendChild(confirmBtn);
+    } else {
+        const ok = document.createElement('button');
+        ok.className = 'secondary interactive';
+        ok.textContent = 'OK';
+        ok.onclick = closeNakoModal;
+        footer.appendChild(ok);
+    }
+
+    document.getElementById('nakoModal').classList.add('open');
+}
+
+function closeNakoModal() {
+    document.getElementById('nakoModal').classList.remove('open');
+}
+
+document.getElementById('nakoModal').addEventListener('click', e => {
+    if (e.target.id === 'nakoModal') closeNakoModal();
+});
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeNakoModal();
+});
+
+window.alert = msg => showModal('Notice', String(msg));
+
+const $ = id => document.getElementById(id);
+const folderIcon = 'https://raw.githubusercontent.com/nako-hikari/assets/main/ui/folder.png';
+const toolIcon = 'https://raw.githubusercontent.com/nako-hikari/assets/main/ui/tools.png';
+const starIcon = 'https://raw.githubusercontent.com/nako-hikari/assets/main/ui/star.png';
+
 let tree = [];
-let crumbs = [];
+let loaded = false;
+let pins = JSON.parse(localStorage.getItem('nako-pins') || '[]');
+let list = localStorage.getItem('nako-view') === 'list';
+
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
 function timeAgo(iso) {
-    const diffMs = Date.now() - new Date(iso).getTime();
-    const day = 86400000;
-    const days = Math.round(diffMs / day);
+    const days = Math.round((Date.now() - new Date(iso)) / 86400000);
     if (days <= 0) return 'today';
     if (days === 1) return '1 day ago';
     if (days < 30) return days + ' days ago';
@@ -204,117 +209,166 @@ function timeAgo(iso) {
     return years + (years === 1 ? ' year ago' : ' years ago');
 }
 
-function currentLevel() {
-    let level = tree;
-    for (const c of crumbs) {
-        const node = level.find(n => n.folder === c.folder);
-        if (!node || !node.children) return [];
-        level = node.children;
+function openFolder() {
+    let items = tree;
+    const trail = [];
+    for (const part of location.hash.slice(1).split('/').filter(Boolean)) {
+        const node = items.find(n => n.children && encodeURIComponent(n.folder) === part);
+        if (!node) break;
+        trail.push(node);
+        items = node.children;
     }
-    return level;
+    return { items, trail };
 }
 
-function renderCrumbs() {
-    const el = document.getElementById('breadcrumbs');
-    const parts = [{ name: 'Tools', folder: null }, ...crumbs];
-    el.innerHTML = parts.map((c, i) => {
-        const isLast = i === parts.length - 1;
-        const sep = i > 0 ? '<span class="sep">/</span>' : '';
-        return sep + `<button class="crumb interactive${isLast ? ' current' : ''}" data-depth="${i}">${c.name}</button>`;
-    }).join(' ');
-    el.querySelectorAll('.crumb').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const depth = parseInt(btn.dataset.depth, 10);
-            crumbs = crumbs.slice(0, depth);
-            document.getElementById('search-input').value = '';
-            render();
-        });
-    });
+function flatten(items, trail = []) {
+    return items.flatMap(n => n.children
+        ? flatten(n.children, [...trail, n])
+        : [{ ...n, where: trail.map(t => t.name).join(' / ') }]);
 }
+
+const hashFor = trail => '#' + trail.map(n => encodeURIComponent(n.folder)).join('/');
 
 function render() {
-    renderCrumbs();
+    $('grid').classList.toggle('list', list);
+    $('view').textContent = list ? 'Grid view' : 'List view';
+    if (!loaded) return;
 
-    const query = document.getElementById('search-input').value.trim().toLowerCase();
-    const sortBy = document.getElementById('sort-select').value;
-    const grid = document.getElementById('grid');
-    const countLine = document.getElementById('count-line');
+    const { items, trail } = openFolder();
+    const query = $('search').value.trim().toLowerCase();
+    const sort = $('sort').value;
 
-    const level = currentLevel();
-    let filtered = level.filter(n => n.name.toLowerCase().includes(query));
+    $('crumbs').innerHTML = [{ name: 'Tools' }, ...trail].map((n, i) =>
+        `<a class="crumb interactive${i === trail.length ? ' current' : ''}" href="${hashFor(trail.slice(0, i))}">${esc(n.name)}</a>`
+    ).join('<span class="muted">/</span>');
 
-    filtered.sort((a, b) => {
-        if (sortBy === 'name-asc') return a.name.localeCompare(b.name);
-        if (sortBy === 'name-desc') return b.name.localeCompare(a.name);
-        if (sortBy === 'date-asc') return new Date(a.dateAdded) - new Date(b.dateAdded);
-        return new Date(b.dateAdded) - new Date(a.dateAdded);
+    const pool = query ? flatten(items) : items;
+    const results = pool.filter(n => n.name.toLowerCase().includes(query));
+    const pinned = n => pins.includes(n.path);
+
+    results.sort((a, b) => {
+        if (pinned(a) !== pinned(b)) return pinned(a) ? -1 : 1;
+        if (sort === 'name-asc') return a.name.localeCompare(b.name);
+        if (sort === 'name-desc') return b.name.localeCompare(a.name);
+        const diff = new Date(b.dateAdded) - new Date(a.dateAdded);
+        return sort === 'date-asc' ? -diff : diff;
     });
 
-    countLine.textContent = level.length === 0
-        ? ''
-        : `${filtered.length} of ${level.length}`;
+    const total = flatten(tree).length;
+    $('count').textContent = query
+        ? `${results.length} found`
+        : `${results.length} here, ${total} ${total === 1 ? 'tool' : 'tools'} total`;
+    $('unpin').hidden = !pins.length;
 
-    if (level.length === 0) {
-        grid.innerHTML = '<div class="empty-state">Nothing in here yet.</div>';
-        return;
-    }
-    if (filtered.length === 0) {
-        grid.innerHTML = `<div class="empty-state">No matches for "${query}".</div>`;
+    if (!results.length) {
+        $('grid').innerHTML = `<div class="card full muted">${query ? `No tools match "${esc(query)}".` : 'This folder is empty.'}</div>`;
         return;
     }
 
-    grid.innerHTML = filtered.map((n, i) => {
-        let rightIcon = '';
-        if (n.type === 'category') {
-            rightIcon = '<img class="icon folder-flag" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/folder.png" alt="Folder">';
-        } else if (n.icon) {
-            rightIcon = `<img class="icon icon-on-brand folder-flag" src="${n.icon}" alt="">`;
-        }
+    $('grid').innerHTML = results.map(n => {
+        const isFolder = n.type === 'category';
+        const href = isFolder ? hashFor([...trail, n]) : esc(n.path);
+        const size = isFolder ? flatten(n.children).length : 0;
+        const meta = isFolder
+            ? `${size} ${size === 1 ? 'tool' : 'tools'}`
+            : [n.where, 'Added ' + timeAgo(n.dateAdded)].filter(Boolean).map(esc).join(', ');
+        const fresh = !isFolder && Date.now() - new Date(n.dateAdded) < 7 * 86400000;
+        const icon = isFolder ? folderIcon : esc(n.icon || toolIcon);
+
         return `
-            <a class="card tool-card interactive" href="${n.type === 'tool' ? n.path : '#'}" data-index="${i}" data-type="${n.type}">
-                <div class="tool-main">
-                    <div class="tool-name">${n.name}</div>
-                    <div class="tool-date">Added ${timeAgo(n.dateAdded)}</div>
-                </div>
-                ${rightIcon}
-            </a>
-        `;
+            <div class="card tool-card${isFolder ? ' folder' : ''}">
+                <a class="tool-link interactive" href="${href}">
+                    <img class="icon icon-xl" src="${icon}" alt="">
+                    <span>
+                        <span class="tool-name">${esc(n.name)}</span>
+                        ${fresh ? '<span class="badge">New</span>' : ''}<br>
+                        <span class="muted">${meta}</span>
+                    </span>
+                </a>
+                ${isFolder ? '' : `
+                <button class="icon-button pin interactive${pinned(n) ? ' on' : ''}" data-path="${esc(n.path)}" aria-label="Pin ${esc(n.name)}" aria-pressed="${pinned(n)}">
+                    <img class="icon${pinned(n) ? ' icon-on-brand' : ''}" src="${starIcon}" alt="">
+                </button>`}
+            </div>`;
     }).join('');
-
-    grid.querySelectorAll('.tool-card').forEach(card => {
-        if (card.dataset.type === 'category') {
-            card.addEventListener('click', (e) => {
-                e.preventDefault();
-                const node = filtered[parseInt(card.dataset.index, 10)];
-                crumbs.push({ name: node.name, folder: node.folder });
-                document.getElementById('search-input').value = '';
-                render();
-            });
-        }
-    });
 }
 
 async function loadTools() {
-    const grid = document.getElementById('grid');
+    if (!loaded) $('grid').innerHTML = '<div class="full"><span class="spinner-inline"></span></div>';
+    $('reload').disabled = true;
     try {
         const res = await fetch('/api/tools');
         if (!res.ok) throw new Error('Request failed: ' + res.status);
-        const data = await res.json();
-        tree = data.tools || [];
+        tree = (await res.json()).tools || [];
+        loaded = true;
         render();
     } catch (err) {
-        grid.innerHTML = `<div class="error-state">Couldn't load the tools list (${err.message}). Make sure this page is running on Vercel, not opened as a local file.</div>`;
+        console.error(err);
+        if (loaded) showModal('Refresh failed', 'Showing the list you already have. Check your connection and try again.');
+        else $('grid').innerHTML = '<div class="card full">Could not load the tools list. Check your connection, then press refresh.</div>';
     }
+    $('reload').disabled = false;
 }
 
-document.getElementById('search-input').addEventListener('input', render);
-document.getElementById('sort-select').addEventListener('change', render);
+function savePins() {
+    localStorage.setItem('nako-pins', JSON.stringify(pins));
+    render();
+}
 
+function showNet() {
+    $('net').textContent = navigator.onLine ? 'Online' : 'Offline';
+}
+
+$('search').addEventListener('input', render);
+$('search').addEventListener('keydown', e => {
+    if (e.key === 'Enter') $('grid').querySelector('.tool-link')?.click();
+    if (e.key === 'Escape') { e.target.value = ''; render(); }
+});
+$('sort').value = localStorage.getItem('nako-sort') || 'date-desc';
+$('sort').addEventListener('change', e => {
+    localStorage.setItem('nako-sort', e.target.value);
+    render();
+});
+$('view').addEventListener('click', () => {
+    list = !list;
+    localStorage.setItem('nako-view', list ? 'list' : 'grid');
+    render();
+});
+$('reload').addEventListener('click', loadTools);
+$('grid').addEventListener('click', e => {
+    const btn = e.target.closest('.pin');
+    if (!btn) return;
+    const path = btn.dataset.path;
+    pins = pins.includes(path) ? pins.filter(p => p !== path) : [...pins, path];
+    savePins();
+});
+$('unpin').addEventListener('click', () => {
+    showModal('Clear pins', 'Remove every pinned tool?', {
+        danger: true,
+        confirmText: 'Clear',
+        onConfirm: () => { pins = []; savePins(); }
+    });
+});
+document.addEventListener('keydown', e => {
+    if (e.key === '/' && document.activeElement !== $('search')) {
+        e.preventDefault();
+        $('search').focus();
+    }
+});
+window.addEventListener('hashchange', () => {
+    $('search').value = '';
+    render();
+});
+window.addEventListener('online', () => { showNet(); loadTools(); });
+window.addEventListener('offline', showNet);
+
+showNet();
+render();
 loadTools();
 
 if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/service-worker.js').catch(() => {});
+        navigator.serviceWorker.register('/service-worker.js').catch(console.error);
     });
 }
 </script>
