@@ -520,9 +520,9 @@ function tracer(){
    const src=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,src);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);
    gl.bindFramebuffer(gl.READ_FRAMEBUFFER,rf);gl.framebufferTexture2D(gl.READ_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,src,0);
    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,df);gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER,gl.COLOR_ATTACHMENT0,G.maps,0,i);
-   gl.blitFramebuffer(0,0,w,h,0,0,S,S,gl.COLOR_BUFFER_BIT,gl.LINEAR);gl.deleteTexture(src);}
+   gl.blitFramebuffer(0,0,w,h,0,0,S,S,gl.COLOR_BUFFER_BIT,interpOn()?gl.LINEAR:gl.NEAREST);gl.deleteTexture(src);}
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER,null);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,null);gl.deleteFramebuffer(rf);gl.deleteFramebuffer(df);
-  gl.bindTexture(gl.TEXTURE_2D_ARRAY,G.maps);gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY,G.maps);{const f=interpOn()?gl.LINEAR:gl.NEAREST;gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,f);gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,f);}
   const layerOf=im=>{const i=im?images.indexOf(im):-1;return i<layers?i:-1;};
   const mt=new Float32Array(materials.length*20);materials.forEach((m,i)=>{
    mt.set([...m.color,m.rough, ...m.emissive,m.metal, m.trans,m.ior,layerOf(m.image),m.opacity, m.cc,m.cut,m.absorb,m.emiMap?1:0, layerOf(m.emiImage),m.rank===undefined?i:m.rank,m.blend||0,0],i*20);});
@@ -926,7 +926,8 @@ function styleMat(m,ov){const b=baseOf(m);let tr=b.tr,bl=b.bl,dw=b.dw,op=b.op,at
  if('envMapIntensity' in m)m.envMapIntensity=envK()*(ov.envI===undefined?1:ov.envI);
  m.needsUpdate=true;}
 const TEXK=['map','emissiveMap','alphaMap','normalMap','roughnessMap','metalnessMap','aoMap','bumpMap','specularMap','lightMap'];
-function applyInterp(){const on=S.interp!==false;pivot.traverse(o=>{if(o.isMesh||o.isPoints)[].concat(o.material).forEach(m=>{if(!m)return;TEXK.forEach(k=>{const t=m[k];if(!t||!t.isTexture)return;const mg=on?THREE.LinearFilter:THREE.NearestFilter,mn=on?THREE.LinearMipmapLinearFilter:THREE.NearestFilter;if(t.magFilter!==mg||t.minFilter!==mn){t.magFilter=mg;t.minFilter=mn;t.generateMipmaps=on;t.needsUpdate=true;}});});});dirty=true;}
+function interpOn(){return S.interp!==false;}
+function applyInterp(){const on=S.interp!==false;if(typeof PT!=='undefined'&&PT.interp!==on){PT.interp=on;PT.geo='';}pivot.traverse(o=>{if(o.isMesh||o.isPoints)[].concat(o.material).forEach(m=>{if(!m)return;TEXK.forEach(k=>{const t=m[k];if(!t||!t.isTexture)return;const mg=on?THREE.LinearFilter:THREE.NearestFilter,mn=on?THREE.LinearMipmapLinearFilter:THREE.NearestFilter;if(t.magFilter!==mg||t.minFilter!==mn){t.magFilter=mg;t.minFilter=mn;t.generateMipmaps=on;t.needsUpdate=true;}});});});dirty=true;}
 function applyMats(){setTimeout(applyInterp,0);pivot.traverse(o=>{
  if(o.userData.pts){[].concat(o.material).forEach(m=>styleMat(m,OV[m.userData.sid]||{}));return;}
  if(!o.isMesh||!o.userData.src)return;
