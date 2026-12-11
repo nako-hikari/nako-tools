@@ -145,6 +145,7 @@ button.pill{border-radius:var(--radius-full)}
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/MaskPass.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/lights/RectAreaLightUniformsLib.js"></script>
 <script>
 /* ---- Nako export core: plain math on three.js style objects ---- */
 const NK=(()=>{
@@ -1782,6 +1783,7 @@ function ptView(tile){const m=camera,lin=linRGB,N=S.lightMode==1,suns=[];camera.
  const add=(on,dir,col,I,size)=>{if(on&&I>0)suns.push({dir:[dir.x,dir.y,dir.z],color:lin(col).map(v=>v*I*Math.PI),size});};
  setSunDir();add(S.world&&S.sunOn,sunDir,S.sunCol,S.sunI*S.lightMul,S.lsize);add(S.world,fill.position,S.fillCol,fill.intensity,10);add(S.world&&S.rim,rim.position,S.rimCol,rim.intensity,3);add(S.headOn,camera.position.clone().sub(controls.target),S.headCol,headL.intensity,8);
  const points=[];pl.forEach((L,i)=>{if(L.intensity>0){const d=L.position.distanceTo(ctr);points.push({pos:L.position.toArray(),color:lin(S['p'+(i+1)+'Col']).map(v=>v*L.intensity*Math.PI*.71*d*d)});}});
+ if(S.lstudio){suns.length=0;points.length=0;lsTrace(suns,points,lin);}
  return {invP:m.projectionMatrixInverse.elements.slice(),camW:m.matrixWorld.elements.slice(),bounces:Math.max(1,Math.min(12,Math.round(+S.ptBounce)||5)),showBg:!!(S.hdri&&envTex&&S.hdriBg),
   floorMode:[1,2,0][+S.ptFloor],top:lin(N?'#8a8f98':S.top),mid:lin(N?'#b8bcc4':S.mid),bot:lin(N?'#4a4d54':S.bot),floorCol:lin(S.floorCol),shCol:lin(S.shCol),envK:S.world?envK():0,envRot:S.envRot*Math.PI/180,
   gy:ground.position.y,floorR:R*S.floorSize,floorRough:S.ptGloss,shOp:Math.min(1,S.shOp*1.35),aperture:S.ptDof*R*.1,focus:Math.max(.01,camera.position.distanceTo(controls.target)+S.ptFocus*R),eps:R*4e-4,ptR:R*.05,suns,points,
@@ -1842,6 +1844,94 @@ TABS.Shadow.unshift(['t','ground','Ground shadow'],sel('gsMode','Ground shadow t
  sel('gsQ','Shadow samples',[[48,'48 (fast)'],[96,'96'],[192,'192'],[384,'384 (smoothest)']]),
  ['n','Linked takes direction, softness and distance from the sun; darkness comes from Ground shadow darkness, and brighter ambient light fades the far end more. Unlinked uses only the Own settings. The rest of this tab also sets the shadow on the model itself.']);
 const ctl={}; let cur='Light';
+/* ---- Light studio ---- */
+S.lstudio=S.lstudio||0;S.ls=S.ls||[];S.lsFollow=!!S.lsFollow;S.lsMk=S.lsMk!==false;
+const LSG=new THREE.Group();scene.add(LSG);let LSO=[],lsSel=-1;
+const LST={key:'Spot',spot:'Spot',point:'Point',dir:'Sun (directional)',area:'Screen / softbox',amb:'Ambient',hemi:'Sky + ground'};
+function lsNew(t,o){return Object.assign({t,on:true,col:'#ffffff',I:t==='amb'?.3:t==='hemi'?.6:3,az:45,el:30,d:2.5,ty:0,ang:35,pen:.4,w:1,h:1,sh:t==='spot'||t==='dir',gnd:'#30303a',show:true,name:LST[t]},o||{});}
+if(typeof RectAreaLightUniformsLib!=='undefined'||THREE.RectAreaLightUniformsLib)try{THREE.RectAreaLightUniformsLib.init();}catch(e){}
+function lsBuild(){LSO.forEach(x=>{LSG.remove(x.L);x.tg&&LSG.remove(x.tg);x.mk&&LSG.remove(x.mk);x.L.dispose&&x.L.dispose();});LSO=[];
+ S.ls.forEach(c=>{let L;const col=new THREE.Color(c.col).convertSRGBToLinear();
+  if(c.t==='dir')L=new THREE.DirectionalLight(col,0);else if(c.t==='spot')L=new THREE.SpotLight(col,0,0,1,0,1);else if(c.t==='point')L=new THREE.PointLight(col,0,0,1);
+  else if(c.t==='area')L=THREE.RectAreaLight?new THREE.RectAreaLight(col,0,1,1):new THREE.PointLight(col,0,0,1);else if(c.t==='amb')L=new THREE.AmbientLight(col,0);else L=new THREE.HemisphereLight(col,new THREE.Color(c.gnd).convertSRGBToLinear(),0);
+  const x={L,c};if(L.target){x.tg=L.target;LSG.add(L.target);}
+  if(L.shadow){L.castShadow=!!c.sh;L.shadow.mapSize.set(1024,1024);L.shadow.bias=-.0005;L.shadow.normalBias=.02;}
+  if(!/amb|hemi/.test(c.t)){const g=c.t==='area'?new THREE.PlaneGeometry(1,1):new THREE.SphereGeometry(.5,12,8);x.mk=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:col,side:THREE.DoubleSide,toneMapped:false,transparent:true,opacity:.9}));x.mk.userData.lsMarker=true;LSG.add(x.mk);}
+  LSG.add(L);LSO.push(x);});lsPlace();}
+function lsPlace(){if(!S.lstudio){LSG.visible=false;return;}LSG.visible=true;const r=Math.PI/180,off=S.lsFollow&&typeof camAz==='function'?camAz():0;
+ LSO.forEach(x=>{const c=x.c,L=x.L,on=c.on;L.visible=on;L.intensity=on?c.I*(S.lightMul||1):0;L.color.set(c.col).convertSRGBToLinear();if(L.groundColor)L.groundColor.set(c.gnd).convertSRGBToLinear();
+  const tg=ctr.clone().add(new THREE.Vector3(0,c.ty*R,0)),e=c.el*r,a=(c.az+off)*r,p=tg.clone().add(new THREE.Vector3(Math.cos(e)*Math.sin(a),Math.sin(e),Math.cos(e)*Math.cos(a)).multiplyScalar(c.d*R));
+  L.position.copy(p);if(x.tg){x.tg.position.copy(tg);x.tg.updateMatrixWorld();}
+  if(L.isSpotLight){L.angle=Math.min(89,c.ang)*r;L.penumbra=c.pen;}
+  if(L.isRectAreaLight){L.width=c.w*R;L.height=c.h*R;L.lookAt(tg);}
+  if(L.isDirectionalLight&&L.shadow){const k=R*1.6,cm=L.shadow.camera;cm.left=-k;cm.right=k;cm.top=k;cm.bottom=-k;cm.near=.01;cm.far=c.d*R+R*4;cm.updateProjectionMatrix();}
+  if(x.mk){x.mk.visible=on&&S.lsMk&&c.show;x.mk.position.copy(p);x.mk.material.color.copy(L.color);if(c.t==='area'){x.mk.scale.set(c.w*R,c.h*R,1);x.mk.lookAt(tg);x.mk.visible=on&&c.show;}else x.mk.scale.setScalar(R*.07);}});dirty=true;}
+scene.onBeforeRender=(function(prev){return function(){if(prev)prev.apply(this,arguments);if(!S.lstudio)return;sun.intensity=0;rim.intensity=0;fill.intensity=0;ambL.intensity=0;headL.intensity=0;hemi.intensity=0;pl.forEach(l=>l.intensity=0);};})(scene.onBeforeRender&&scene.onBeforeRender!==THREE.Object3D.prototype.onBeforeRender?scene.onBeforeRender:null);
+{const _a=apply;apply=function(k){_a(k);lsPlace();};const _u=updRim;updRim=function(){_u();if(S.lstudio&&S.lsFollow)lsPlace();};}
+function lsTrace(suns,points,lin){LSO.forEach(x=>{const c=x.c,L=x.L;if(!c.on||!(L.intensity>0)||/amb|hemi/.test(c.t))return;const tg=x.tg?x.tg.position:ctr,d=L.position.clone().sub(tg),col=lin(c.col);
+ if(c.t==='dir')suns.length<4&&suns.push({dir:[d.x,d.y,d.z],color:col.map(v=>v*L.intensity*Math.PI),size:2+c.pen*8});
+ else if(points.length<2){const k=L.position.distanceTo(ctr);points.push({pos:L.position.toArray(),color:col.map(v=>v*L.intensity*(c.t==='area'?c.w*c.h*.8:1)*Math.PI*.71*k*k)});}
+ else if(suns.length<4)suns.push({dir:[d.x,d.y,d.z],color:col.map(v=>v*L.intensity*Math.PI),size:c.t==='area'?20:8});});}
+const LSP=(()=>{const L=(t,col,I,az,el,d,o)=>lsNew(t,Object.assign({col,I,az,el,d},o||{}));return {
+ 'Three-point classic':[[L('spot','#fff1de',3,45,35,2.6,{name:'Key',ang:30,pen:.5}),L('area','#dbe8ff',.9,-55,10,2.4,{name:'Fill',w:1.2,h:1.2}),L('dir','#ffffff',3,160,35,3,{name:'Rim'}),L('amb','#9aa6c0',.12)],.4],
+ 'Rembrandt':[[L('spot','#ffe6c8',3.4,50,45,2.5,{name:'Key',ang:28,pen:.6}),L('point','#c8d6ff',.25,-60,5,2.5,{name:'Fill'}),L('dir','#ffffff',1.5,-150,30,3,{name:'Rim'})],.15],
+ 'Loop portrait':[[L('spot','#fff0dc',3,35,30,2.5,{name:'Key',ang:32,pen:.6}),L('area','#ffffff',1,-40,5,2.5,{name:'Fill'}),L('dir','#ffffff',2,170,30,3,{name:'Hair light'})],.35],
+ 'Butterfly (Paramount)':[[L('spot','#fff4e6',3,0,55,2.4,{name:'Key',ang:30,pen:.5}),L('area','#ffffff',1.2,0,-25,2,{name:'Reflector',w:1.4,h:.5}),L('dir','#ffffff',2,180,40,3,{name:'Rim'})],.3],
+ 'Split light':[[L('dir','#ffffff',3.5,90,5,3,{name:'Side key'}),L('dir','#bcd0ff',.8,-160,20,3,{name:'Kicker'})],.05],
+ 'Clamshell beauty':[[L('area','#fff8f0',3,0,35,2,{name:'Top softbox',w:1.5,h:.8}),L('area','#ffffff',1.5,0,-25,2,{name:'Bottom fill',w:1.5,h:.5}),L('dir','#ffffff',2,170,30,3,{name:'Rim'})],.4],
+ 'High-key studio':[[L('area','#ffffff',3,30,30,2.2,{name:'Key',w:2,h:2}),L('area','#ffffff',2,-40,10,2.2,{name:'Fill',w:2,h:2}),L('area','#ffffff',2,180,20,2.5,{name:'Back',w:2,h:2}),L('amb','#ffffff',.6)],1.2],
+ 'Low-key drama':[[L('spot','#fff0dc',4.5,60,30,2.6,{name:'Key',ang:22,pen:.3}),L('dir','#9fbaff',2.5,-150,25,3,{name:'Rim'})],.03],
+ 'Film noir':[[L('spot','#ffffff',5,-70,40,2.8,{name:'Hard key',ang:16,pen:.08}),L('amb','#202028',.05)],.02],
+ 'Silhouette rim':[[L('dir','#ffffff',4,150,20,3,{name:'Rim L'}),L('dir','#ffffff',4,-150,20,3,{name:'Rim R'})],.03],
+ 'Teal and orange':[[L('point','#ff9a4a',3,50,20,2.5,{name:'Warm key'}),L('dir','#2ad0ff',4,-150,25,3,{name:'Teal rim'}),L('area','#1aa6c8',.5,-60,0,2.5,{name:'Teal fill'})],.1],
+ 'Neon dual':[[L('point','#ff2ad8',3,90,10,2,{name:'Magenta'}),L('point','#22e4ff',3,-90,10,2,{name:'Cyan'}),L('amb','#140a26',.15)],.05],
+ 'Cyberpunk alley':[[L('area','#ff2a6d',2.5,100,15,2,{name:'Sign',w:.4,h:1.6}),L('dir','#05d9e8',3.5,-160,30,3,{name:'Cyan rim'}),L('hemi','#1a2a6a',.3,0,0,1,{gnd:'#05020a'})],.05],
+ 'Horror underlight':[[L('spot','#d8ffe0',3,0,-50,2,{name:'Under',ang:35,pen:.4}),L('dir','#ff2a2a',1.5,180,20,3,{name:'Red rim'})],.02],
+ 'Campfire':[[L('point','#ff8a30',3.5,20,-15,1.8,{name:'Fire'}),L('dir','#7fa8ff',1,-150,40,3,{name:'Moon rim'}),L('amb','#0a1030',.15)],.05],
+ 'Moonlight':[[L('dir','#a8c4ff',2,-120,50,3,{name:'Moon'}),L('amb','#0c1430',.12)],.2],
+ 'Golden hour backlight':[[L('dir','#ffa04a',4,165,10,3,{name:'Sun'}),L('area','#ffd0a0',1,0,10,2.5,{name:'Bounce',w:1.6,h:1.6})],.6],
+ 'Window light':[[L('area','#eef4ff',4,70,15,2,{name:'Window',w:1.2,h:1.8}),L('amb','#b0b8c8',.1)],.15],
+ 'TV screen glow':[[L('area','#7fb4ff',2.5,0,0,1.4,{name:'Screen',w:.9,h:.6}),L('amb','#05060a',.05)],.02],
+ 'Concert stage':[[L('spot','#ff3a3a',4,-60,70,3,{name:'Red',ang:20,pen:.3}),L('spot','#ffffff',4,0,75,3,{name:'White',ang:18,pen:.3}),L('spot','#3a6aff',4,60,70,3,{name:'Blue',ang:20,pen:.3})],.03],
+ 'Police lights':[[L('point','#ff1a1a',3.5,-80,10,2,{name:'Red'}),L('point','#1a4aff',3.5,80,10,2,{name:'Blue'})],.04],
+ 'Interrogation':[[L('spot','#fffbe8',5,0,80,2,{name:'Overhead',ang:28,pen:.2})],0],
+ 'Hero low angle':[[L('spot','#fff0dc',3.5,30,-10,2.4,{name:'Key',ang:35,pen:.5}),L('dir','#ffffff',3,-160,30,3,{name:'Rim L'}),L('dir','#ffd8a0',2,160,30,3,{name:'Rim R'})],.15],
+ 'Product softbox':[[L('area','#ffffff',3,0,80,2,{name:'Top',w:2,h:2}),L('area','#ffffff',2,-70,15,2,{name:'Left',w:.6,h:2}),L('area','#ffffff',2,70,15,2,{name:'Right',w:.6,h:2})],1],
+ 'Car commercial':[[L('area','#ffffff',4,0,85,2.5,{name:'Ceiling',w:3,h:1.2}),L('area','#dfe8ff',2,-110,10,2.5,{name:'Strip L',w:.2,h:2}),L('area','#dfe8ff',2,110,10,2.5,{name:'Strip R',w:.2,h:2})],.3],
+ 'Sci-fi lab':[[L('hemi','#6ae0ff',.6,0,0,1,{gnd:'#0a0a14'}),L('area','#ffffff',2.5,0,80,2,{name:'Ceiling',w:1.5,h:1.5}),L('dir','#22e4ff',3,-160,20,3,{name:'Cyan rim'})],.2],
+ 'Underwater':[[L('hemi','#2ad0e0',.8,0,0,1,{gnd:'#02202a'}),L('spot','#7fe8ff',2.5,0,85,3,{name:'Sunbeam',ang:25,pen:.8})],.3],
+ 'Sunset silhouette':[[L('dir','#ff7a30',5,180,5,3,{name:'Sun'}),L('amb','#301830',.1)],.3],
+ 'Overcast soft':[[L('hemi','#dfe6ee',.9,0,0,1,{gnd:'#5a5a60'}),L('amb','#ffffff',.3)],1],
+ 'Ring light vlog':[[L('point','#ffffff',2.5,0,5,1.6,{name:'Ring'}),L('area','#ffe8d0',.8,-60,10,2,{name:'Practical'}),L('dir','#ffffff',1.5,170,30,3,{name:'Rim'})],.3],
+ 'Candlelit portrait':[[L('point','#ff9a40',2.5,30,-5,1.5,{name:'Candle'}),L('amb','#1a0c06',.05)],.02],
+ 'Anime cel':[[L('dir','#ffffff',3,40,40,3,{name:'Key'}),L('amb','#ffffff',.6),L('dir','#ffffff',2,170,20,3,{name:'Rim'})],.5],
+ 'Thriller red':[[L('spot','#ff2020',3.5,70,20,2.4,{name:'Red key',ang:25,pen:.4}),L('dir','#4060ff',1.2,-150,20,3,{name:'Cold rim'})],.02],
+ 'Heavenly':[[L('spot','#fff6d8',4,0,85,3,{name:'God ray',ang:30,pen:.7}),L('hemi','#fff8e8',.5,0,0,1,{gnd:'#a09080'})],.8]};})();
+function lsMode(b){const r=document.createElement('div');r.className='btns';[['Classic lights',0],['Light studio',1]].forEach(([t,v])=>{const x=document.createElement('button');x.className=(+S.lstudio===v?'primary':'secondary')+' interactive';x.textContent=t;x.onclick=()=>{S.lstudio=v;if(v&&!S.ls.length){S.ls=LSP['Three-point classic'][0].map(c=>({...c}));S.env=.4;}lsBuild();apply();if(typeof PT!=='undefined')PT.vkey='';build();};r.appendChild(x);});b.appendChild(r);}
+function lsUI(b){const H=(t,c)=>{const e=document.createElement(t);if(c)e.className=c;return e;},row=(l,el)=>{const r=H('div','row'),lb=H('label');lb.textContent=l;r.append(lb,el);b.appendChild(r);return r;};
+ const rng=(l,o,k,min,max,st,fn)=>{const i=H('input'),n=H('input');i.type='range';i.min=min;i.max=max;i.step=st;i.value=o[k];n.type='number';n.step='any';n.value=+(+o[k]).toFixed(2);const set=v=>{o[k]=v;(fn||lsPlace)();};i.oninput=()=>{n.value=(+i.value).toFixed(2);set(+i.value);};n.oninput=()=>{const v=parseFloat(n.value);if(isFinite(v)){i.value=v;set(v);}};const r=row(l,i);r.appendChild(n);};
+ const tog=(l,o,k,fn)=>{const i=H('input'),tl=H('label','toggle-switch'),sl=H('span','slider');i.type='checkbox';i.checked=!!o[k];i.onchange=()=>{o[k]=i.checked;(fn||lsPlace)();};tl.append(i,sl);row(l,tl);};
+ const col=(l,o,k)=>{const i=H('input');i.type='color';i.value=o[k];i.oninput=()=>{o[k]=i.value;lsPlace();};row(l,i);};
+ {const s2=H('select');['Choose a lighting preset…',...Object.keys(LSP)].forEach(n=>{const op=H('option');op.value=op.textContent=n;s2.appendChild(op);});s2.onchange=()=>{const p=LSP[s2.value];if(!p)return;S.ls=p[0].map(c=>({...c}));S.env=p[1];lsSel=-1;lsBuild();apply();if(typeof PT!=='undefined')PT.vkey='';build();toast('Lighting: '+s2.value);};row('Preset ('+Object.keys(LSP).length+')',s2);}
+ rng('Master intensity',S,'lightMul',0,3,.01,()=>apply());rng('Sky light / reflections',S,'env',0,3,.01,()=>{if(typeof applyEnvI==='function')applyEnvI();apply();});
+ tog('Lights orbit with camera',S,'lsFollow');tog('Show light markers',S,'lsMk');
+ {const s2=H('select');Object.keys(LST).filter(k=>k!=='key').forEach(k=>{const op=H('option');op.value=k;op.textContent=LST[k];s2.appendChild(op);});const ad=H('button');ad.className='secondary interactive';ad.textContent='Add light';ad.onclick=()=>{S.ls.push(lsNew(s2.value));lsSel=S.ls.length-1;lsBuild();build();};const r=row('New light',s2);r.appendChild(ad);}
+ S.ls.forEach((c,i)=>{const r=H('div','row');r.style.minHeight='38px';const nm=H('label');nm.style.cssText='flex:1;cursor:pointer;color:'+(i===lsSel?'var(--accent-light)':'var(--text-main)');nm.textContent=(i===lsSel?'▾ ':'▸ ')+c.name+'  ·  '+LST[c.t];nm.onclick=()=>{lsSel=i===lsSel?-1:i;build();};
+  const ey=H('button');ey.className='seg interactive';ey.innerHTML='<img class="icon" src="'+IC+(c.on?'eye_open.png':'eye_closed.png')+'" alt="">';ey.onclick=()=>{c.on=!c.on;lsPlace();build();};r.append(nm,ey);b.appendChild(r);
+  if(i!==lsSel)return;
+  {const t=H('input');t.value=c.name;t.oninput=()=>{c.name=t.value;};row('Name',t);}
+  {const s2=H('select');Object.keys(LST).filter(k=>k!=='key').forEach(k=>{const op=H('option');op.value=k;op.textContent=LST[k];s2.appendChild(op);});s2.value=c.t;s2.onchange=()=>{c.t=s2.value;lsBuild();build();};row('Type',s2);}
+  col(c.t==='hemi'?'Sky color':'Color',c,'col');if(c.t==='hemi')col('Ground color',c,'gnd');rng('Intensity',c,'I',0,15,.01);
+  if(!/amb|hemi/.test(c.t)){rng('Around (°)',c,'az',-180,180,1);rng('Height (°)',c,'el',-90,90,1);rng('Distance',c,'d',.3,8,.01);rng('Aim height',c,'ty',-1,1,.01);}
+  if(c.t==='spot'){rng('Beam angle (°)',c,'ang',2,89,1);rng('Edge softness',c,'pen',0,1,.01);}
+  if(c.t==='dir')rng('Softness (path trace)',c,'pen',0,1,.01);
+  if(c.t==='area'){rng('Width',c,'w',.05,5,.01);rng('Height',c,'h',.05,5,.01);tog('Show the panel',c,'show');}
+  if(c.t==='spot'||c.t==='dir'||c.t==='point'){tog('Cast shadows',c,'sh',()=>{lsBuild();});}
+  const bt=H('div','btns');[['Place at camera',()=>{const tg=ctr.clone().add(new THREE.Vector3(0,c.ty*R,0)),d=camera.position.clone().sub(tg),len=d.length();c.d=+(len/R).toFixed(2);c.el=+(Math.asin(d.y/len)*180/Math.PI).toFixed(1);c.az=+(Math.atan2(d.x,d.z)*180/Math.PI-(S.lsFollow?camAz():0)).toFixed(1);lsPlace();build();toast('Light moved to the camera position');}],
+   ['Duplicate',()=>{S.ls.splice(i+1,0,{...c,name:c.name+' copy'});lsSel=i+1;lsBuild();build();}],['Delete',()=>{S.ls.splice(i,1);lsSel=-1;lsBuild();build();}]].forEach(([t,f])=>{const x=H('button');x.className='secondary interactive';x.textContent=t;x.onclick=f;bt.appendChild(x);});b.appendChild(bt);});
+ const n=H('div','note');n.textContent='Around 0° is the model’s front. To place a light exactly, orbit the camera to that spot, open the light and tap Place at camera. Path tracing uses up to 4 sun lights and 2 lamps; screens count as lamps, and ambient and sky lights come from the sky.';b.appendChild(n);}
+{const CL=TABS.Light;Object.defineProperty(TABS,'Light',{configurable:true,enumerable:true,get(){return [['f',lsMode],...(+S.lstudio?[['f',lsUI]]:CL)];},set(v){}});}
+setTimeout(()=>{lsBuild();apply();},0);
 function syncUI(){for(const k in ctl){const c=ctl[k];if(c.t==='t')c.i.checked=!!S[k];else c.i.value=S[k];if(c.o)c.o.value=(+S[k]).toFixed(c.d);}}
 let lastCur=null;
 function build(){const b=$('#body'),sc0=lastCur===cur?b.scrollTop:0;lastCur=cur;b.innerHTML='';for(const k in ctl)delete ctl[k];boneSel=null;
