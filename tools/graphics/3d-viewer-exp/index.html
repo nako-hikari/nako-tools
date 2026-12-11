@@ -109,7 +109,7 @@ button.pill{border-radius:var(--radius-full)}
  <div id="panel" hidden><div id="hd"><div id="tabs"></div><button class="seg interactive" id="big" aria-label="Expand"><img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/expand.png" alt=""></button><button class="seg interactive" id="x" aria-label="Close"><img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/close.png" alt=""></button></div><div id="body"></div></div>
  <div id="toast"></div>
  <input type="file" id="envf" accept=".hdr,.jpg,.jpeg,.png,.webp" hidden>
- <input type="file" id="file" multiple accept=".glb,.gltf,.vrm,.fbx,.pmx,.obj,.mtl,.stl,.ply,.dae,.3ds,.3mf,.zip,.bin,.png,.jpg,.jpeg,.webp,.tga,.bmp,.ktx2" hidden>
+ <input type="file" id="file" multiple accept=".glb,.gltf,.vrm,.fbx,.pmx,.obj,.mtl,.stl,.ply,.dae,.3ds,.3mf,.bbmodel,.json,.zip,.bin,.png,.jpg,.jpeg,.webp,.tga,.bmp,.ktx2" hidden>
 </div>
 <div class="modal-overlay" id="nakoModal">
  <div class="modal">
@@ -926,6 +926,10 @@ function styleMat(m,ov){const b=baseOf(m);let tr=b.tr,bl=b.bl,dw=b.dw,op=b.op,at
  if('envMapIntensity' in m)m.envMapIntensity=envK()*(ov.envI===undefined?1:ov.envI);
  m.needsUpdate=true;}
 const TEXK=['map','emissiveMap','alphaMap','normalMap','roughnessMap','metalnessMap','aoMap','bumpMap','specularMap','lightMap'];
+function texUpload(sids){const i=document.createElement('input');i.type='file';i.accept='image/*,.tga';i.onchange=()=>{const f=i.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const want=new Set(sids);let n=0;
+ new THREE.TextureLoader().load(r.result,t=>{t.encoding=THREE.sRGBEncoding;t.name=f.name;pivot.traverse(o=>{if(!(o.isMesh||o.isPoints))return;[].concat(o.material).forEach(m=>{if(!m||!want.has(m.userData.sid))return;const b=baseOf(m),old=b.map||m.map;const nt=t.clone();nt.needsUpdate=true;
+  if(old){nt.flipY=old.flipY;nt.wrapS=old.wrapS;nt.wrapT=old.wrapT;nt.repeat.copy(old.repeat);nt.offset.copy(old.offset);}b.map=nt;if('map' in m){m.map=nt;m.needsUpdate=true;}n++;});});
+  if(typeof PT!=='undefined')PT.geo='';applyMats();applyInterp();dirty=true;toast(n?'Texture applied: '+f.name:'No material took the texture');},undefined,()=>toast('That image could not be read'));};r.readAsDataURL(f);};i.click();}
 function interpOn(){return S.interp!==false;}
 function applyInterp(){const on=S.interp!==false;if(typeof PT!=='undefined'&&PT.interp!==on){PT.interp=on;PT.geo='';}pivot.traverse(o=>{if(o.isMesh||o.isPoints)[].concat(o.material).forEach(m=>{if(!m)return;TEXK.forEach(k=>{const t=m[k];if(!t||!t.isTexture)return;const mg=on?THREE.LinearFilter:THREE.NearestFilter,mn=on?THREE.LinearMipmapLinearFilter:THREE.NearestFilter;if(t.magFilter!==mg||t.minFilter!==mn){t.magFilter=mg;t.minFilter=mn;t.generateMipmaps=on;t.needsUpdate=true;}});});});dirty=true;}
 function applyMats(){setTimeout(applyInterp,0);pivot.traverse(o=>{
@@ -971,6 +975,7 @@ function matUI(b){
  const bt=H('div','btns');
  [['Solo',()=>{ids.forEach(id=>{OV[id]=OV[id]||{};if(id===selMat)delete OV[id].hide;else OV[id].hide=true;});applyMats();build();}],
   ['Show all',()=>{ids.forEach(id=>{if(OV[id])delete OV[id].hide;});applyMats();build();}],
+  ['Upload texture',()=>texUpload([selMat])],['Texture for all',()=>texUpload(ids)],
   ['Reset this',()=>{delete OV[selMat];applyMats();build();}],
   ['Reset all',()=>{OV={};applyMats();build();}]].forEach(([t,f])=>{const x=H('button');x.className='secondary interactive';x.textContent=t;x.onclick=f;bt.appendChild(x);});
  b.appendChild(bt);}
@@ -1092,7 +1097,7 @@ async function buildPMX(buf,getTex,miss){
  g.add(mesh);g.updateMatrixWorld(true);mesh.bind(new THREE.Skeleton(bs));
  return g;}
 let SESS=null,MODELS={},curModel=null;
-const isModel=n=>/\.(glb|gltf|vrm|fbx|pmx|obj|stl|ply|dae|3ds|3mf)$/i.test(n);
+const isModel=n=>/\.(glb|gltf|vrm|fbx|pmx|obj|stl|ply|dae|3ds|3mf|bbmodel|json)$/i.test(n);
 function saveModelState(){if(!curModel||!MODELS[curModel]||!modelObj)return;
  MODELS[curModel].st={MATS,OV,selMat,hu:HIST.u,hr:HIST.r,INFO,g:modelObj.userData.grp||modelObj.parent,pp:pivot.position.clone(),pr:pivot.rotation.clone(),ps:pivot.scale.clone(),so:{oscale:S.oscale,roty:S.roty,lift:S.lift},sb:bones.indexOf(selBone),cp:camera.position.clone(),ct:controls.target.clone()};}
 function restoreModel(name){ptStop();const m=MODELS[name],st=m.st,obj=m.obj;
@@ -1117,13 +1122,62 @@ function modelsUI(b){const e=document.createElement('div');e.className='note';
   const bt=document.createElement('button');bt.className=(f.name===curModel?'primary':'secondary')+' interactive';bt.style.minHeight='34px';bt.textContent=f.name===curModel?'Showing':(MODELS[f.name]?'Switch':'Load');bt.onclick=()=>openModel(f.name);r.append(nm,bt);b.appendChild(r);});}
 async function loadFiles(list){
  toast('Reading files…');let files;try{files=await expand(list);}catch(e){return showModal('Zip error','The zip file could not be opened.');}
- const models=files.filter(f=>isModel(f.name));
- if(!models.length)return showModal('No model found','Choose a GLB, GLTF, VRM, FBX, PMX, OBJ, STL, PLY, DAE, 3DS or 3MF file, or a .zip that contains one.');
+ const models=files.filter(f=>isModel(f.name));{const low=n=>/\.json$/i.test(n)&&!/geo\.json$/i.test(n)?1:0;models.sort((x,y)=>low(x.name)-low(y.name));}
+ if(!models.length)return showModal('No model found','Choose a GLB, GLTF, VRM, FBX, PMX, OBJ, STL, PLY, DAE, 3DS, 3MF, Blockbench .bbmodel or Minecraft .geo.json file, or a .zip that contains one.');
  for(const k in MEM)delete MEM[k];const img={};
  try{for(const f of files){MEM[f.name]=await rd(f,'readAsArrayBuffer');if(/\.(png|jpe?g|webp|bmp|gif)$/i.test(f.name))img[f.name]=await rd(f,'readAsDataURL');}}catch(e){return showModal('Read error','The files could not be read.');}
  SESS={files,img,models};MODELS={};curModel=null;
  if(models.length>1){showTab('Models');toast('Choose a model to show');return;}
  await loadMain(models[0],files,img);}
+
+/* ---- Minecraft: Bedrock .geo.json and Blockbench .bbmodel ---- */
+function mcTex(src,name){const t=new THREE.TextureLoader().load(src,()=>{dirty=true;if(typeof PT!=='undefined')PT.geo='';});t.encoding=THREE.sRGBEncoding;t.name=name||'texture';return t;}
+function mcChecker(){const c=document.createElement('canvas');c.width=c.height=16;const x=c.getContext('2d');for(let i=0;i<16;i++)for(let j=0;j<16;j++){x.fillStyle=(i+j)%2?'#b8b8c4':'#7a7a88';x.fillRect(i,j,1,1);}return c.toDataURL();}
+function mcMat(t){return new THREE.MeshStandardMaterial({name:t.name,map:t,roughness:1,metalness:0,alphaTest:.05,transparent:false,side:THREE.FrontSide});}
+function mcBoxUV(u,v,sz,mir){const [w,h,d]=sz.map(x=>Math.max(0,x)),f={north:[u+d,v+d,u+d+w,v+d+h],east:[u,v+d,u+d,v+d+h],south:[u+2*d+w,v+d,u+2*d+2*w,v+d+h],west:[u+d+w,v+d,u+2*d+w,v+d+h],up:[u+d+w,v+d,u+d,v],down:[u+2*w+d,v,u+d+w,v+d]};
+ if(mir){const e=f.east;f.east=f.west;f.west=e;for(const k in f){const q=f[k];f[k]=[q[2],q[1],q[0],q[3]];}}return f;}
+const MCF={north:(a,b)=>[[b[0],b[1],a[2]],[a[0],b[1],a[2]],[a[0],a[1],a[2]],[b[0],a[1],a[2]]],south:(a,b)=>[[a[0],b[1],b[2]],[b[0],b[1],b[2]],[b[0],a[1],b[2]],[a[0],a[1],b[2]]],
+ east:(a,b)=>[[b[0],b[1],b[2]],[b[0],b[1],a[2]],[b[0],a[1],a[2]],[b[0],a[1],b[2]]],west:(a,b)=>[[a[0],b[1],a[2]],[a[0],b[1],b[2]],[a[0],a[1],b[2]],[a[0],a[1],a[2]]],
+ up:(a,b)=>[[a[0],b[1],a[2]],[b[0],b[1],a[2]],[b[0],b[1],b[2]],[a[0],b[1],b[2]]],down:(a,b)=>[[a[0],a[1],b[2]],[b[0],a[1],b[2]],[b[0],a[1],a[2]],[a[0],a[1],a[2]]]};
+/* corners are TL,TR,BR,BL seen from outside */
+function mcRot(o,r){if(!r)return;const k=Math.PI/180;o.rotation.order='ZYX';o.rotation.set((r[0]||0)*k,(r[1]||0)*k,(r[2]||0)*k);}
+function mcGeo(polys){/* polys: {pts:[[x,y,z]...],uv:[[u,v]...],m} */const by={};polys.forEach(p=>{(by[p.m]=by[p.m]||[]).push(p);});const pos=[],uv=[],g=new THREE.BufferGeometry(),mats=[];let n=0;
+ Object.keys(by).forEach((mi,gi)=>{const st=n;by[mi].forEach(p=>{for(let i=1;i+1<p.pts.length;i++)[0,i+1,i].forEach(j=>{pos.push(...p.pts[j]);uv.push(...p.uv[j]);n++;});});g.addGroup(st,n-st,gi);mats.push(+mi);});
+ g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();return {g,mats};}
+function mcCube(c,mats,tw,th,bo){const inf=c.inflate||0,a=c.from.map((x,i)=>x-inf-c.origin[i]),b=c.to.map((x,i)=>x+inf-c.origin[i]),polys=[];
+ for(const k in MCF){const f=c.faces[k];if(!f||!f.uv)continue;const mi=f.m;if(mi==null||!mats[mi])continue;const [x1,y1,x2,y2]=f.uv,W=f.tw||tw,Hh=f.th||th;
+  let q=[[x1,y1],[x2,y1],[x2,y2],[x1,y2]].map(([x,y])=>[x/W,1-y/Hh]);const r=((f.rotation||0)/90|0)%4;for(let i=0;i<r;i++)q.unshift(q.pop());
+  const pts=MCF[k](a,b);polys.push({pts,uv:q,m:mi});}
+ if(!polys.length)return null;const {g,mats:mi}=mcGeo(polys),m=new THREE.Mesh(g,mi.length===1?mats[mi[0]]:mi.map(i=>mats[i]));m.name=c.name||'cube';m.position.set(...c.origin.map((x,i)=>x-bo[i]));mcRot(m,c.rotation);return m;}
+function mcFinish(root,name){const o=new THREE.Group();o.name=name;root.scale.setScalar(1/16);o.add(root);S.interp=false;setTimeout(()=>toast('Minecraft model: Interpolation turned off for crisp pixels'),900);return o;}
+function loadGeo(j,name,img){let gs=j['minecraft:geometry'],geo,tw,th;
+ if(gs){geo=gs[0];tw=geo.description.texture_width;th=geo.description.texture_height;}
+ else{const k=Object.keys(j).find(k=>/^geometry\./.test(k));if(!k)throw new Error('No geometry found in this JSON.');geo=j[k];tw=geo.texturewidth;th=geo.textureheight;}
+ tw=tw||64;th=th||64;const ims=Object.keys(img).filter(n=>/\.(png|jpe?g|webp|tga|bmp)$/i.test(n)),stem=name.replace(/(\.geo)?\.json$/i,'').toLowerCase(),pickI=ims.find(n=>n.toLowerCase().startsWith(stem))||ims[0];
+ const mats=[mcMat(mcTex(pickI?img[pickI]:mcChecker(),pickI||'texture (upload your own)'))],root=new THREE.Group(),B={};
+ const nx=v=>[-(v||[0,0,0])[0],(v||[0,0,0])[1],(v||[0,0,0])[2]],nr=v=>v?[-v[0],-v[1],v[2]]:null;
+ (geo.bones||[]).forEach(bn=>{const b=new THREE.Bone();b.name=bn.name;b.userData.piv=nx(bn.pivot);B[bn.name]={b,bn};});
+ (geo.bones||[]).forEach(bn=>{const e=B[bn.name],par=bn.parent&&B[bn.parent],pp=par?par.b.userData.piv:[0,0,0];(par?par.b:root).add(e.b);e.b.position.set(...e.b.userData.piv.map((x,i)=>x-pp[i]));mcRot(e.b,nr(bn.rotation));
+  (bn.cubes||[]).forEach((c,ci)=>{const sz=c.size||[0,0,0],o=c.origin||[0,0,0],from=[-(o[0]+sz[0]),o[1],o[2]],to=[from[0]+sz[0],from[1]+sz[1],from[2]+sz[2]],mir=c.mirror!=null?c.mirror:bn.mirror;let faces={};
+   if(Array.isArray(c.uv)||!c.uv){const f=mcBoxUV((c.uv||[0,0])[0],(c.uv||[0,0])[1],sz,mir);for(const k in f)faces[k]={uv:f[k],m:0};}
+   else for(const k in c.uv){const f=c.uv[k];if(!f||!f.uv)continue;const s2=f.uv_size||[0,0];let q=[f.uv[0],f.uv[1],f.uv[0]+s2[0],f.uv[1]+s2[1]];if(k==='up'||k==='down')q=[q[2],q[3],q[0],q[1]];faces[k]={uv:q,m:0};}
+   const m=mcCube({name:bn.name+' cube '+(ci+1),from,to,origin:c.pivot?nx(c.pivot):e.b.userData.piv,rotation:nr(c.rotation),inflate:c.inflate,faces},mats,tw,th,e.b.userData.piv);if(m)e.b.add(m);});});
+ return mcFinish(root,name);}
+function loadBB(j,name){const res=j.resolution||{width:16,height:16},bedrock=/bedrock/.test((j.meta||{}).model_format||''),T=j.textures||[];
+ const mats=T.map(t=>mcMat(mcTex(t.source||mcChecker(),(t.name||'texture')+(t.source?'':' (upload your own)'))));const def=mats.length?null:mcMat(mcTex(mcChecker(),'texture (upload your own)'));if(def)mats.push(def);
+ const tsz=i=>{const t=T[i];return (!t||bedrock)?[res.width,res.height]:[t.uv_width||res.width,t.uv_height||res.height];};
+ const E={},G={};(j.elements||[]).forEach(e=>E[e.uuid]=e);(j.groups||[]).forEach(g=>G[g.uuid]=g);const used=new Set(),root=new THREE.Group();
+ const elem=(e,par,po)=>{used.add(e.uuid);if(e.visibility===false)return;const org=e.origin||[0,0,0];
+  if(e.type==='mesh'){const polys=[];for(const fk in (e.faces||{})){const f=e.faces[fk],vs=f.vertices||[];if(vs.length<3)continue;let mi=typeof f.texture==='number'?f.texture:(def?mats.length-1:null);if(mi==null||!mats[mi])continue;const [W,Hh]=tsz(mi);
+    polys.push({pts:vs.map(v=>e.vertices[v]),uv:vs.map(v=>{const q=(f.uv||{})[v]||[0,0];return [q[0]/W,1-q[1]/Hh];}),m:mi});}
+   if(!polys.length)return;const {g,mats:mi}=mcGeo(polys),ms=mi.map(i=>{const m=mats[i];m.side=THREE.DoubleSide;return m;}),m=new THREE.Mesh(g,ms.length===1?ms[0]:ms);m.name=e.name||'mesh';m.position.set(...org.map((x,i)=>x-po[i]));mcRot(m,e.rotation);par.add(m);return;}
+  if(e.type&&e.type!=='cube')return;let faces={};const box=e.box_uv!=null?e.box_uv:(j.meta||{}).box_uv;
+  for(const k in MCF){const f=(e.faces||{})[k];if(!f)continue;let mi=typeof f.texture==='number'?f.texture:(def?mats.length-1:null);const [W,Hh]=tsz(mi||0);faces[k]={uv:f.uv,m:mi,rotation:f.rotation,tw:W,th:Hh};}
+  if(box&&e.uv_offset&&!Object.values(faces).some(f=>f.uv)){const sz=e.to.map((x,i)=>x-e.from[i]),f=mcBoxUV(e.uv_offset[0],e.uv_offset[1],sz,e.mirror_uv);for(const k in f)faces[k]={...(faces[k]||{m:def?mats.length-1:0}),uv:f[k]};}
+  const m=mcCube({name:e.name,from:e.from,to:e.to,origin:org,rotation:e.rotation,inflate:e.inflate,faces},mats,res.width,res.height,po);if(m)par.add(m);};
+ const node=(n,par,po)=>{if(typeof n==='string'){if(E[n])elem(E[n],par,po);return;}const g=Object.assign({},n,G[n.uuid]||{}),b=new THREE.Bone(),org=g.origin||[0,0,0];b.name=g.name||'group';b.position.set(...org.map((x,i)=>x-po[i]));mcRot(b,g.rotation);if(g.visibility===false)b.visible=false;par.add(b);(n.children||[]).forEach(c=>node(c,b,org));};
+ (j.outliner||[]).forEach(n=>node(n,root,[0,0,0]));(j.elements||[]).forEach(e=>{if(!used.has(e.uuid))elem(e,root,[0,0,0]);});
+ if(!root.children.length)throw new Error('This .bbmodel has no cubes or meshes.');return mcFinish(root,name);}
 async function loadMain(main,files,img){
  toast('Loading '+main.name+'…');
  const wd=setTimeout(()=>toast('Still parsing… (textures may be blocked)'),8000);
@@ -1167,6 +1221,8 @@ async function loadMain(main,files,img){
    let o;try{o=new THREE.FBXLoader(mgr).parse(MEM[main.name],'');}finally{THREE.TextureLoader.prototype.load=tl;console.warn=cw;THREE.Texture=T0;}
    holes.forEach(h=>fillTex(h[0],h[1]));
    cur=o;ok(o);sweep();if(names.length)setTimeout(note,2800);}
+  else if(/\.(bbmodel|json)$/i.test(main.name)){let j;try{j=JSON.parse(new TextDecoder().decode(MEM[main.name]));}catch(e){throw new Error('This file is not valid JSON.');}
+   const o=/\.bbmodel$/i.test(main.name)?loadBB(j,main.name):loadGeo(j,main.name,img);ok(o,[]);applyInterp();}
   else if(EXTRA.test(main.name)){
    const tl=THREE.TextureLoader.prototype.load;
    THREE.TextureLoader.prototype.load=function(url,onLoad,onProg,onErr){
