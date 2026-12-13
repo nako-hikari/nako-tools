@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Minecraft HUD Generator</title>
+<link rel="stylesheet" href="/css/nako.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/gh/nako-hikari/assets@main/css/nako.css';">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+body{align-items:center;justify-content:flex-start}
+.toolbar{display:flex;gap:var(--space-sm);flex-wrap:wrap;align-items:center;margin:var(--space-sm) 0}
+.grow{flex:1}
+.preview{position:sticky;top:0;z-index:var(--z-sticky);padding:var(--space-sm) var(--space-md)}
+.preview .toolbar{margin-top:0}
+.stage{display:flex;justify-content:center;align-items:center;overflow:auto;padding:var(--space-md);background:repeating-conic-gradient(var(--box-bg) 0 25%,var(--input-bg) 0 50%) 0 0/var(--space-lg) var(--space-lg);border:var(--border-width) solid var(--border-color);border-radius:var(--radius-sm)}
+canvas{image-rendering:pixelated;flex:none;height:auto}
+#cv{cursor:pointer}
+#msg{color:var(--green)}
+#msg:empty{display:none}
+body[data-tab=h] .fx,body[data-tab=h] .rn,body[data-tab=e] .hud,body[data-tab=e] .rn,body[data-tab=r] .hud,body[data-tab=r] .fx{display:none}
+.fold>summary{display:flex;align-items:center;gap:var(--space-sm);cursor:pointer;list-style:none;font-weight:var(--fw-semibold);color:var(--text-bright)}
+.fold>summary::-webkit-details-marker{display:none}
+.fold .chev{margin-left:auto;transition:transform var(--transition-fast)}
+.fold[open]>summary .chev{transform:rotate(180deg)}
+.fold>.in{padding-top:var(--space-md)}
+.f{display:flex;align-items:center;gap:var(--space-sm);margin:var(--space-sm) 0}
+.f>.field-label{flex:0 0 25%;margin:0}
+.f>input,.f>select{flex:1;min-width:0;width:auto}
+.f>.num{flex:0 0 22%;text-align:right}
+.chk{display:flex;align-items:center;gap:var(--space-sm);margin:var(--space-sm) 0;color:var(--text-main);cursor:pointer}
+.tag-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:var(--space-sm);background:var(--input-bg);padding:var(--space-sm);border-radius:var(--radius-sm);border:var(--border-width) solid var(--border-color)}
+.tag-grid .chk{margin:0}
+.sl{display:flex;flex-wrap:wrap;gap:var(--space-xs);margin:var(--space-sm) 0}
+.sl button{flex:1 1 10%;min-width:0;padding:var(--space-sm) 0}
+#rsz button{flex-basis:20%}
+.sub{border-top:var(--border-width) solid var(--border-color);margin-top:var(--space-md);padding-top:var(--space-sm)}
+.sub>summary{cursor:pointer;color:var(--text-muted)}
+.up{margin:var(--space-sm) 0}
+.up>.field-label{display:block;margin-bottom:var(--space-xs)}
+.dz{display:flex;align-items:center;gap:var(--space-md);border:var(--border-width) dashed var(--border-color);border-radius:var(--radius-md);padding:var(--space-sm) var(--space-md);cursor:pointer;color:var(--text-muted);background:var(--input-bg);outline:0}
+.dz:focus-visible{border-color:var(--accent-light)}
+.dz.hot,#drop.hot{border-color:var(--accent-light);background:var(--accent-dark-50)}
+.dz>*{pointer-events:none}
+.dz input,#files{display:none}
+.dz img{width:var(--space-3xl);height:var(--space-3xl);flex:none;object-fit:contain;image-rendering:pixelated;border-radius:var(--radius-sm)}
+#drop{border-radius:var(--radius-md)}
+.badges{display:flex;flex-wrap:wrap;gap:var(--space-xs);margin-bottom:var(--space-sm)}
+.modal-img{display:block;max-width:100%;margin-top:var(--space-md);image-rendering:pixelated}
+</style>
+</head>
+<body>
+<div class="wrapper">
+<div class="theme-toggle-row">
+    <button class="theme-toggle interactive" onclick="toggleTheme()" aria-label="Toggle theme">
+        <img id="theme-icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/moon.png" alt="">
+    </button>
+</div>
+<h1>Minecraft HUD Generator</h1>
+<div class="card preview" id="pv">
+<div class="toolbar">
+<button id="tH" class="primary interactive">HUD</button><button id="tE" class="secondary interactive">Effects</button><button id="tR" class="secondary interactive">Renderer</button><span class="grow"></span>
+<button id="dl" class="icon-button interactive" aria-label="Save PNG" title="Save PNG"><img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/download.png" alt="Save PNG"></button><button id="cp" class="icon-button interactive" aria-label="Copy PNG" title="Copy PNG"><img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/copy.png" alt="Copy PNG"></button>
+</div>
+<div class="stage"><canvas id="cv" title="Tap a hotbar slot to select it"></canvas><canvas id="ef" hidden></canvas><canvas id="rc" hidden></canvas></div>
+<div id="msg" class="field-hint"></div>
+</div>
+<div class="toolbar"><button class="secondary interactive" id="ex"><img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/expand.png" alt="Expand">Expand all</button><button class="secondary interactive" id="co"><img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/collapse.png" alt="Collapse">Collapse all</button></div>
+<details class="card fold " open><summary><span>Files</span><img class="icon chev" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/chevron_down.png" alt=""></summary><div class="in"><div id="st" class="badges"></div><div id="drop"><p class="field-hint">Drop or choose the zip (both atlases, MinecraftSevenv4.ttf, blocks.json, en_US.lang), or the files separately.</p><button class="secondary interactive" id="pick"><img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/upload.png" alt="Upload">Choose files</button><input id="files" type="file" multiple hidden></div></div></details><details class="card fold hud"><summary><span>XP</span><img class="icon chev" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/chevron_down.png" alt=""></summary><div class="in"><div class="f"><span class="field-label">Level</span><input id="lvl" type="number" value="21.6" step="0.01" min="0"></div><label class="chk"><input id="bsep" type="checkbox">Separate bar fill from level</label><div class="f"><span class="field-label">Bar %</span><input id="bar" type="range" min="0" max="100" value="60" ><input id="barN" type="number" step="any" value="60" class="num"></div><div class="f"><span class="field-label">Style</span><select id="xst"><option>green</option><option>blue</option><option>white</option></select></div><div class="f"><span class="field-label">Nub</span><select id="nubOn"><option value="all">Whole bar</option><option value="fill">Fill only</option><option value="off">Off</option></select></div><div class="f"><span class="field-label">Edge px</span><input id="cap" type="number" value="5" min="0" max="8"></div><label class="chk"><input id="lOn" type="checkbox" checked>Level number</label><label class="chk"><input id="xOn" type="checkbox" checked>XP bar</label><div class="f"><span class="field-label">Text Y</span><input id="ty" type="number" value="2" ></div><p class="field-hint">21.6 shows “21” with the bar 60% full. “Edge px” is the fixed border width of the 13px bar texture. “Text Y” nudges all text up or down.</p></div></details><details class="card fold hud"><summary><span>Health</span><img class="icon chev" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/chevron_down.png" alt=""></summary><div class="in"><div class="f"><span class="field-label">HP</span><input id="hp" type="range" min="0" max="20" value="17" ><input id="hpN" type="number" step="any" value="17" class="num"></div><div class="f"><span class="field-label">Absorb</span><input id="abs" type="range" min="0" max="20" value="0" ><input id="absN" type="number" step="any" value="0" class="num"></div><div class="f"><span class="field-label">Style</span><select id="hst"><option>normal</option><option>poison</option><option>wither</option><option>freeze</option></select></div><label class="chk"><input id="hard" type="checkbox">Hardcore hearts</label><label class="chk"><input id="flh" type="checkbox">Flashing</label><label class="chk"><input id="hOn" type="checkbox" checked>Show hearts</label></div></details><details class="card fold hud"><summary><span>Mounted (horse hearts)</span><img class="icon chev" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/chevron_down.png" alt=""></summary><div class="in"><label class="chk"><input id="mount" type="checkbox">Riding a mount</label><div class="f"><span class="field-label">Max hearts</span><input id="hmax" type="number" value="10" min="1" max="40" step="0.5"></div><div class="f"><span class="field-label">Current hearts</span><input id="hcur" type="number" value="8.5" min="0" max="40" step="0.5"></div><p class="field-hint">Above the food bar, right to left, 10 per row. Uses the Flashing toggle from Health.</p></div></details><details class="card fold hud"><summary><span>Armor &amp; food</span><img class="icon chev" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/chevron_down.png" alt=""></summary><div class="in"><div class="f"><span class="field-label">Armor</span><input id="arm" type="range" min="0" max="20" value="18" ><input id="armN" type="number" step="any" value="18" class="num"></div><label class="chk"><input id="aOn" type="checkbox" checked>Show armor</label><label class="chk"><input id="aHide" type="checkbox" checked>Hide armor row at 0</label><div class="f"><span class="field-label">Hunger</span><input id="fd" type="range" min="0" max="20" value="15" ><input id="fdN" type="number" step="any" value="15" class="num"></div><div class="f"><span class="field-label">Food style</span><select id="fst"><option>normal</option><option>hunger</option></select></div><label class="chk"><input id="flf" type="checkbox">Food flashing</label><label class="chk"><input id="fOn" type="checkbox" checked>Show food</label></div></details><details class="card fold hud" open id="slotf"><summary><span>Hotbar</span><img class="icon chev" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/chevron_down.png" alt=""></summary><div class="in"><label class="chk"><input id="bOn" type="checkbox" checked>Show hotbar</label><label class="chk"><input id="selOn" type="checkbox" checked>Show selection frame</label><label class="chk"><input id="itemTop" type="checkbox">Items in front of selection frame</label><label class="chk"><input id="crop" type="checkbox">Crop to pixel (expand canvas so nothing is cut off)</label><div class="sl" id="sl"></div><div class="f"><span class="field-label">Type</span><select id="kind"><option value="item">Item</option><option value="block">Block</option></select></div><div class="f"><span class="field-label">Name</span><input id="nm" type="text" autocomplete="off" placeholder="Cooked Beef / cooked_beef / crafting table" autocapitalize="off"></div><div class="f"><span class="field-label">Quantity</span><input id="cnt" type="text" autocomplete="off" inputmode="numeric" placeholder="blank = hidden"></div><label class="chk"><input id="dshow" type="checkbox">Durability bar</label><div class="f"><span class="field-label">Durability</span><input id="dur" type="range" min="0" max="100" value="100" ><input id="durN" type="number" step="any" value="100" class="num"></div><div id="links" class="field-hint"></div><div id="ui1" class="up"><span class="field-label">Own image</span><input id="upI" type="file"></div><div id="ub" class="up" style="display:none"><span class="field-label">Top</span><input id="upT" type="file"><span class="field-label">West (left)</span><input id="upW" type="file"><span class="field-label">South (right)</span><input id="upN" type="file"></div><div class="toolbar"><button class="danger interactive" id="clr" type="button">Clear uploads</button></div><details class="sub"><summary>Advanced: move, resize, rotate this slot’s item</summary><div class="f"><span class="field-label">X offset</span><input id="ox" type="number" value="0" step="0.5"></div><div class="f"><span class="field-label">Y offset</span><input id="oy" type="number" value="0" step="0.5"></div><div class="f"><span class="field-label">Scale</span><input id="sc" type="range" min="10" max="400" value="100" step="5"><input id="scN" type="number" step="any" value="100" class="num"></div><div class="f"><span class="field-label">Rotation</span><input id="rot" type="range" min="-180" max="180" value="0" step="1"><input id="rotN" type="number" step="any" value="0" class="num"></div><div class="toolbar"><button class="secondary interactive" id="tr" type="button"><img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/undo.png" alt="Undo">Reset transform</button></div><p class="field-hint">Offsets are in GUI pixels. Affects only this slot’s item or block, not its text or durability bar.</p></details><p class="field-hint">Slots start empty. Type a display name (Cooked Beef), a command id (cooked_beef) or a file name. Not case-sensitive, en_US.lang maps it to the real texture name. Quantity 0 shows “0”. A loose image dropped on the page goes to the selected slot.</p></div></details><details class="card fold fx" open><summary><span>Active effects</span><img class="icon chev" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/chevron_down.png" alt=""></summary><div class="in"><div id="fx" class="tag-grid"></div></div></details><details class="card fold fx"><summary><span>Effects layout</span><img class="icon chev" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/chevron_down.png" alt=""></summary><div class="in"><label class="chk"><input id="ebg" type="checkbox" checked>Background</label><div class="f"><span class="field-label">Direction</span><select id="edir"><option value="h">Horizontal</option><option value="v">Vertical</option></select></div><div class="f"><span class="field-label">Gap</span><input id="egap" type="number" value="2" min="0"></div></div></details><details class="card fold rn" open id="rnf"><summary><span>Renderer</span><img class="icon chev" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/chevron_down.png" alt=""></summary><div class="in"><div class="f"><span class="field-label">Type</span><select id="rkind"><option value="item">Item</option><option value="block">Block</option></select></div><div class="f"><span class="field-label">Name</span><input id="rnm" type="text" autocomplete="off" placeholder="Diamond Sword / diamond_sword / crafting table" autocapitalize="off"></div><div id="rlinks" class="field-hint"></div><div id="rui1" class="up"><span class="field-label">Own image</span><input id="rupI" type="file"></div><div id="rub" class="up" style="display:none"><span class="field-label">Top</span><input id="rupT" type="file"><span class="field-label">West (left)</span><input id="rupW" type="file"><span class="field-label">South (right)</span><input id="rupS" type="file"></div><div class="toolbar"><button class="danger interactive" id="rclr" type="button">Clear uploads</button></div><div class="f"><span class="field-label">Size px</span><input id="rw" type="number" value="512" min="16" max="4096" step="16"></div><div class="sl" id="rsz"></div><p class="field-hint" id="rinfo"></p><p class="field-hint">Items fit a 16×16 box and blocks use the same isometric cube as the hotbar (top, west, south). Output is a whole-number, nearest-neighbor scale of 16 px, transparent background, max 4096. Save and Copy at the top export this.</p></div></details><details class="card fold "><summary><span>Export</span><img class="icon chev" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/chevron_down.png" alt=""></summary><div class="in"><div class="f"><span class="field-label">Width px</span><input id="tw" type="number" value="1920" min="186" step="100"></div><p class="field-hint">Whole-number scale, nearest-neighbor, transparent background. Save and Copy at the top export the tab you’re on (Renderer has its own size).</p></div></details>
+<div class="footer">
+    <div class="footer-title">Nako Hikari</div>
+    <div class="footer-links">
+        <a href="https://github.com/nako-hikari/" target="_blank" class="social">
+            <img src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/github.png" alt="GitHub">
+            GitHub
+        </a>
+        <a href="https://m.youtube.com/@NaCryst" target="_blank" class="social">
+            <img src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/youtube.png" alt="YouTube">
+            YouTube
+        </a>
+        <a href="https://www.tiktok.com/@nako_hikari_mc" target="_blank" class="social">
+            <img src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/tiktok.png" alt="TikTok">
+            TikTok
+        </a>
+        <a href="https://ko-fi.com/arialicee" target="_blank" class="social kofi">
+            <img src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/kofi.png" alt="Ko-fi">
+            Support me on Ko-fi
+        </a>
+    </div>
+</div>
+</div>
+<div class="modal-overlay" id="nakoModal">
+    <div class="modal">
+        <div class="modal-header">
+            <h2 class="modal-title" id="nakoModalTitle"></h2>
+            <button class="modal-close interactive" onclick="closeNakoModal()" aria-label="Close">
+                <img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/close.png" alt="">
+            </button>
+        </div>
+        <div class="modal-body" id="nakoModalBody"></div>
+        <div class="modal-footer" id="nakoModalFooter"></div>
+    </div>
+</div>
+<script>
+function toggleTheme() {
+    const root = document.documentElement;
+    const btn = document.querySelector('.theme-toggle');
+    const icon = document.getElementById('theme-icon');
+    const goingLight = root.getAttribute('data-theme') !== 'light';
+
+    btn.classList.add('spinning');
+    setTimeout(() => btn.classList.remove('spinning'), 400);
+
+    if (goingLight) {
+        root.setAttribute('data-theme', 'light');
+        icon.src = 'https://raw.githubusercontent.com/nako-hikari/assets/main/ui/sun.png';
+        localStorage.setItem('nako-theme', 'light');
+    } else {
+        root.removeAttribute('data-theme');
+        icon.src = 'https://raw.githubusercontent.com/nako-hikari/assets/main/ui/moon.png';
+        localStorage.setItem('nako-theme', 'dark');
+    }
+}
+
+(function() {
+    if (localStorage.getItem('nako-theme') === 'light') {
+        document.documentElement.setAttribute('data-theme', 'light');
+        document.getElementById('theme-icon').src = 'https://raw.githubusercontent.com/nako-hikari/assets/main/ui/sun.png';
+    }
+})();
+
+function showModal(title, message, options) {
+    options = options || {};
+    document.getElementById('nakoModalTitle').textContent = title;
+    document.getElementById('nakoModalBody').textContent = message;
+
+    const footer = document.getElementById('nakoModalFooter');
+    footer.innerHTML = '';
+
+    if (options.onConfirm) {
+        const cancel = document.createElement('button');
+        cancel.className = 'secondary interactive';
+        cancel.textContent = options.cancelText || 'Cancel';
+        cancel.onclick = closeNakoModal;
+        footer.appendChild(cancel);
+
+        const confirmBtn = document.createElement('button');
+        confirmBtn.className = options.danger ? 'danger interactive' : 'primary interactive';
+        confirmBtn.textContent = options.confirmText || (options.danger ? 'Delete' : 'Confirm');
+        confirmBtn.onclick = () => { closeNakoModal(); options.onConfirm(); };
+        footer.appendChild(confirmBtn);
+    } else {
+        const ok = document.createElement('button');
+        ok.className = 'secondary interactive';
+        ok.textContent = 'OK';
+        ok.onclick = closeNakoModal;
+        footer.appendChild(ok);
+    }
+
+    document.getElementById('nakoModal').classList.add('open');
+}
+
+function closeNakoModal() {
+    document.getElementById('nakoModal').classList.remove('open');
+}
+
+document.getElementById('nakoModal').addEventListener('click', e => {
+    if (e.target.id === 'nakoModal') closeNakoModal();
+});
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeNakoModal();
+});
+
+window.alert = msg => showModal('Notice', String(msg));
+
+const $=id=>document.getElementById(id),v=id=>+(($(id+'N')||$(id)).value),setV=(id,x)=>{$(id).value=x;$(id+'N').value=x},on=id=>$(id).checked;
+const mark=(b,x)=>b.className=(x?'primary':'secondary')+' interactive';
+const UV={"1":{"selected_hotbar_slot":[0,0,24,24],"hotbar_0":[0,24,20,22],"hotbar_end_cap":[20,24,1,22],"hotbar_start_cap":[21,24,1,22],"experience_bar_empty_blue":[0,46,13,5],"experience_bar_full_blue":[0,51,13,5],"experience_bar_full_white":[0,56,13,5],"experiencebarempty":[13,46,13,5],"experiencebarfull":[13,51,13,5],"experience_bar_nub_blue":[13,56,11,5],"experiencenub":[24,56,11,5],"absorption_heart":[22,24,9,9],"absorption_heart_half":[22,33,9,9],"freeze_heart":[26,42,9,9],"freeze_heart_half":[24,0,9,9],"freeze_heart_flash_half":[24,9,9,9],"freeze_heart_flash":[31,18,9,9],"heart_background":[31,27,9,9],"heart":[33,0,9,9],"heart_blink":[33,9,9,9],"heart_flash":[35,36,9,9],"heart_half":[35,45,9,9],"heart_flash_half":[40,18,9,9],"poison_heart":[40,27,9,9],"poison_heart_flash":[42,0,9,9],"poison_heart_half":[42,9,9,9],"poison_heart_flash_half":[44,36,9,9],"wither_heart":[44,45,9,9],"wither_heart_flash":[49,18,9,9],"wither_heart_half":[49,27,9,9],"wither_heart_flash_half":[51,0,9,9],"armor_full":[51,9,9,9],"armor_empty":[60,0,9,9],"armor_half":[60,9,9,9],"hunger_background":[58,18,9,9],"hunger_blink":[67,18,9,9],"hunger_half":[58,27,9,9],"hunger_full":[67,27,9,9]},"2":{"hud_mob_effect_background":[0,0,24,24],"absorption_effect":[0,24,18,18],"bad_omen_effect":[0,42,18,18],"blindness_effect":[0,60,18,18],"breath_of_the_nautilus_effect":[0,78,18,18],"conduit_power_effect":[0,96,18,18],"darkness_effect":[18,24,18,18],"fire_resistance_effect":[24,0,18,18],"haste_effect":[18,42,18,18],"health_boost_effect":[18,60,18,18],"infested_effect":[18,78,18,18],"invisibility_effect":[18,96,18,18],"jump_boost_effect":[42,0,18,18],"levitation_effect":[60,0,18,18],"mining_fatigue_effect":[78,0,18,18],"nausea_effect":[96,0,18,18],"night_vision_effect":[36,18,18,18],"oozing_effect":[54,18,18,18],"poison_effect":[72,18,18,18],"raid_omen_effect":[90,18,18,18],"resistance_effect":[108,18,18,18],"regeneration_effect":[36,36,18,18],"slow_falling_effect":[36,54,18,18],"slowness_effect":[36,72,18,18],"speed_effect":[36,90,18,18],"strength_effect":[36,108,18,18],"trial_omen_effect":[54,36,18,18],"village_hero_effect":[72,36,18,18],"weakness_effect":[90,36,18,18],"water_breathing_effect":[108,36,18,18],"weaving_effect":[54,54,18,18],"wither_effect":[54,72,18,18],"wind_charged_effect":[54,90,18,18],"horse_heart_flash":[114,0,9,9],"horse_heart":[114,9,9,9],"horse_heart_flash_half":[0,114,9,9],"horse_heart_half":[9,114,9,9],"absorption_heart":[18,114,9,9],"absorption_heart_half":[27,114,9,9],"freeze_heart":[54,108,9,9],"freeze_heart_flash":[54,117,9,9],"freeze_heart_flash_half":[63,108,9,9],"freeze_heart_half":[63,117,9,9],"heart":[72,54,9,9],"heart_flash":[81,54,9,9],"heart_flash_half":[90,54,9,9],"heart_half":[99,54,9,9],"poison_heart":[108,54,9,9],"poison_heart_flash":[117,54,9,9],"poison_heart_flash_half":[72,63,9,9],"poison_heart_half":[81,63,9,9],"wither_heart":[90,63,9,9],"wither_heart_flash":[99,63,9,9],"wither_heart_flash_half":[108,63,9,9],"wither_heart_half":[117,63,9,9],"hunger_effect_full":[72,72,9,9]}};
+const A={1:null,2:null};let blocks=null,fontOK=false,LG={};
+const RAW='https://raw.githubusercontent.com/Mojang/bedrock-samples/main/resource_pack/textures/',GH='https://github.com/Mojang/bedrock-samples/blob/main/resource_pack/textures/';
+const mk=(w,h,f)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'));return c};
+const spr=(g,n,x,y,set=1)=>{const u=UV[set][n],a=A[set];if(u&&a)g.drawImage(a,u[0],u[1],u[2],u[3],x,y,u[2],u[3])};
+const slots=Array.from({length:9},()=>({k:'item',name:'',cnt:'',dur:'',img:null,f:{},ox:0,oy:0,sc:100,rot:0}));let sel=0;
+const nm=s=>s.trim().toLowerCase().replace(/\s+/g,'_').replace(/\.png$/,'');
+const IC={};function getImg(url){let e=IC[url];if(!e){e=IC[url]={im:new Image(),ok:0,err:0};e.im.crossOrigin='anonymous';e.im.onload=()=>{e.ok=1;draw()};e.im.onerror=()=>{e.err=1;links()};e.im.src=url}return e}
+const tex=(d,n)=>{const e=getImg(RAW+d+'/'+n.toLowerCase()+'.png');return e.ok?e.im:null};
+function faceName(n,f){if(!blocks)return n;const b=blocks[n];if(!b||!b.textures)return null;const t=b.textures;if(typeof t=='string')return t;const r=t[f]||t.side||t.up||t.down||Object.values(t)[0];return typeof r=='string'?r:(r&&r.texture)||null}
+const norm=s=>s.toLowerCase().replace(/[_\s]+/g,' ').trim(),wset=s=>norm(s).split(' ').sort().join(' '),MEMO=new Map(),LG2={item:[],tile:[]};
+function parseLang(txt){LG2.item=[];LG2.tile=[];MEMO.clear();txt.split(/\r?\n/).forEach(l=>{const m=l.match(/^(item|tile)\.([^=\s]+)\.name=([^\t\r\n]*)/);if(m){const d=m[3].trim();LG2[m[1]].push([m[2],norm(d),norm(m[2]),wset(m[2]),wset(d)])}})}
+function cands(kind,typed){const key=kind+'|'+typed;if(MEMO.has(key))return MEMO.get(key);const t=norm(typed),w=wset(typed),L=LG2[kind],out=[];
+ const add=x=>{if(!x)return;[x,x.toLowerCase()].forEach(y=>{if(!out.includes(y))out.push(y);if(kind=='tile'&&y.includes('.')){const z=y.split('.')[0];if(!out.includes(z))out.push(z)}})};
+ if(t){L.forEach(r=>{if(r[1]==t)add(r[0])});L.forEach(r=>{if(r[2]==t)add(r[0])});add(t.replace(/ /g,'_'));L.forEach(r=>{if(r[3]==w||r[4]==w)add(r[0])})}
+ MEMO.set(key,out);return out}
+const istat=c=>IC[RAW+'items/'+c+'.png'];
+function itemTex(s){if(s.img)return s.img;if(!s.name)return null;for(const c of cands('item',s.name)){const e=getImg(RAW+'items/'+c+'.png');if(e.ok)return e.im;if(!e.err)return null}return null}
+const resolved=s=>{const cs=cands('item',s.name);return cs.find(c=>istat(c)&&istat(c).ok)||cs.find(c=>!istat(c)||!istat(c).err)||cs[0]||''};
+const blockId=s=>{const cs=cands('tile',s.name);return blocks?cs.find(c=>blocks[c]):cs[0]};
+const faceTex=(s,f)=>{if(s.f[f])return s.f[f];const b=s.name&&blockId(s),n=b&&faceName(b,f);return n?tex('blocks',n):null};
+const RS={k:'item',name:'',img:null,f:{}};
+const SH=new Map();
+function shade(im,a){if(!a)return im;let m=SH.get(im);if(!m)SH.set(im,m={});return m[a]||(m[a]=mk(im.width,im.height,g=>{g.drawImage(im,0,0);g.globalCompositeOperation='source-atop';g.fillStyle='rgba(0,0,0,'+a+')';g.fillRect(0,0,im.width,im.height)}))}
+function cube(g,x,y,T,Wt,N){const P=(a,b)=>[x+a,y+b],T0=P(8,0),R1=P(15.2,3.6),L1=P(.8,3.6),C=P(8,7.2),L2=P(.8,12.4),B=P(8,16);
+ const face=(im,o,u,w,sh)=>{if(!im)return;g.save();g.transform(u[0]-o[0],u[1]-o[1],w[0]-o[0],w[1]-o[1],o[0],o[1]);const fh=im.height>im.width&&im.height%im.width==0?im.width:im.height;g.drawImage(shade(im,sh),0,0,im.width,fh,0,0,1,1);g.restore()};
+ face(Wt,L1,C,L2,.2);face(N,C,R1,B,.4);face(T,L1,T0,C,0)}
+function txt(g,s,x,y,col,al,out){g.font='8px MCSeven,monospace';g.textBaseline='top';g.textAlign=al;
+ if(out)[[1,0],[-1,0],[0,1],[0,-1]].forEach(o=>{g.fillStyle='#000';g.fillText(s,x+o[0],y+o[1])});else{g.fillStyle='#3f3f3f';g.fillText(s,x+1,y+1)}
+ g.fillStyle=col;g.fillText(s,x,y)}
+function prep(c,W,H,k){if(k)return k;const cw=Math.max(60,Math.min(c.parentElement.clientWidth-24,Math.floor(innerHeight*.25)*W/H,W*10)),d=Math.max(1,devicePixelRatio||1);c.style.width=cw+'px';return Math.max(1,Math.min(16,Math.ceil(cw*d/W)))}
+function geo(){const P=2,sA=on('aOn')&&!(on('aHide')&&v('arm')==0),sAb=v('abs')>0,sH=on('hOn'),sF=on('fOn'),sL=on('lOn'),sX=on('xOn'),sB=on('bOn'),m=on('mount');
+ const hn=m?Math.ceil(v('hmax')||0):0,hrows=Math.ceil(hn/10),top=Math.max((sA?1:0)+(sAb?1:0),hrows),hy=P+10*top,rowH=sH||sF||sL||m,xy=hy+(rowH?10:0),by=xy+(sX?5:0)+(rowH||sX?2:0);
+ const bottom=sB?by+22:sX?xy+5:rowH?hy+9:hy;return{P,sA,sAb,sH,sF,sL,sX,sB,m,hn,hy,xy,by,bx:P,W:182+2*P,H:Math.max(bottom+P,6)}}
+function drawFit(g,im,cx,cy,box){let sw=im.width,sh=im.height;if(sh>sw&&sh%sw==0)sh=sw;else if(sw>sh&&sw%sh==0)sw=sh;const r=Math.min(box/sw,box/sh),dw=sw*r,dh=sh*r;g.drawImage(im,0,0,sw,sh,cx-dw/2,cy-dh/2,dw,dh)}
+function drawItems(g,G){slots.forEach((s,i)=>{const ix=G.bx+3+20*i,iy=G.by+3;g.save();g.translate(ix+8+(+s.ox||0),iy+8+(+s.oy||0));g.rotate((+s.rot||0)*Math.PI/180);const sc=(s.sc===''||s.sc==null?100:+s.sc)/100;g.scale(sc,sc);
+ if(s.k=='item'){const im=itemTex(s);if(im)drawFit(g,im,0,0,16)}
+ else if(s.name||s.f.up||s.f.west||s.f.south)cube(g,-8,-8,faceTex(s,'up'),faceTex(s,'west'),faceTex(s,'south'));g.restore()})}
+function overflow(G){if(!G.sB)return[0,0];let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,any=0;
+ slots.forEach((s,i)=>{if(!(s.img||s.name||s.f.up||s.f.west||s.f.south))return;any=1;const cx=G.bx+11+20*i+(+s.ox||0),cy=G.by+11+(+s.oy||0),r=(+s.rot||0)*Math.PI/180,sc=(s.sc===''||s.sc==null?100:+s.sc)/100,c=Math.cos(r),n=Math.sin(r);
+  [[-8,-8],[8,-8],[8,8],[-8,8]].forEach(([a,b])=>{const X=cx+sc*(a*c-b*n),Y=cy+sc*(a*n+b*c);x0=Math.min(x0,X);x1=Math.max(x1,X);y0=Math.min(y0,Y);y1=Math.max(y1,Y)})});
+ if(!any)return[0,0];const S=4,ox=Math.floor(x0)-1,oy=Math.floor(y0)-1,w=Math.ceil(x1)+1-ox,h=Math.ceil(y1)+1-oy;
+ const t=document.createElement('canvas');t.width=w*S;t.height=h*S;const g=t.getContext('2d');g.imageSmoothingEnabled=false;g.setTransform(S,0,0,S,-ox*S,-oy*S);drawItems(g,G);
+ const d=g.getImageData(0,0,t.width,t.height).data;let a0=t.width,b0=t.height,a1=-1,b1=-1;
+ for(let y=0;y<t.height;y++)for(let x=0;x<t.width;x++)if(d[(y*t.width+x)*4+3]>8){if(x<a0)a0=x;if(x>a1)a1=x;if(y<b0)b0=y;if(y>b1)b1=y}
+ if(a1<0)return[0,0];const L=ox+a0/S,R=ox+(a1+1)/S,T=oy+b0/S,B=oy+(b1+1)/S;
+ return[Math.ceil(Math.max(0,-L,R-G.W)),Math.ceil(Math.max(0,-T,B-G.H))]}
+function renderH(c,k){const G=geo(),{P,hy,xy,by,bx}=G,[qx,qy]=on('crop')?overflow(G):[0,0],TW=G.W+2*qx,TH=G.H+2*qy;k=prep(c,TW,TH,k);c.width=Math.round(TW*k);c.height=Math.round(TH*k);const g=c.getContext('2d');g.setTransform(k,0,0,k,qx*k,qy*k);g.imageSmoothingEnabled=false;LG={...G,k,qx,qy,TW,TH};
+ const fl=on('flh'),ff=on('flf'),st=$('hst').value,hc=on('hard'),hp=v('hp'),arm=v('arm'),fd=v('fd'),ab=v('abs'),ty=v('ty')||0;
+ const hbg=()=>fl?'heart_blink':'heart_background';
+ for(let i=0;i<10;i++){const x=P+8*i;
+  if(G.sAb){const q=ab-2*i,y=hy-10;spr(g,hbg(),x,y);if(q>0)spr(g,'absorption_heart'+(q==1?'_half':''),x,y,hc?2:1)}
+  if(G.sA){const q=arm-2*i,y=hy-(G.sAb?20:10);spr(g,'armor_empty',x,y);if(q>=1)spr(g,q==1?'armor_half':'armor_full',x,y)}
+  if(G.sH){const q=hp-2*i;spr(g,hbg(),x,hy);if(q>=1)spr(g,(st=='normal'?'heart':st+'_heart')+(fl?'_flash':'')+(q==1?'_half':''),x,hy,hc?2:1)}
+  if(G.sF){const q=fd-2*i,x2=P+173-8*i;spr(g,ff?'hunger_blink':'hunger_background',x2,hy);if(q>=1){if(q==1)spr(g,'hunger_half',x2,hy);else if($('fst').value=='hunger')spr(g,'hunger_effect_full',x2,hy,2);else spr(g,'hunger_full',x2,hy)}}}
+ if(G.m){const cur=v('hcur')||0;for(let i=0;i<G.hn;i++){const x=P+173-8*(i%10),y=hy-10*(Math.floor(i/10)+1),q=cur-i;spr(g,hbg(),x,y);if(q>=.5)spr(g,'horse_heart'+(fl?'_flash':'')+(q<1?'_half':''),x,y,2)}}
+ const lvl=Math.max(0,v('lvl')||0),fr=Math.max(0,Math.min(1,on('bsep')?v('bar')/100:lvl-Math.floor(lvl)));
+ if(G.sX&&A[1]){const s=$('xst').value,cap=Math.max(0,v('cap')||0),nine=(n,w)=>{const u=UV[1][n];if(!u)return;if(cap){g.drawImage(A[1],u[0],u[1],cap,5,bx,xy,cap,5);g.drawImage(A[1],u[0]+u[2]-cap,u[1],cap,5,bx+w-cap,xy,cap,5)}g.drawImage(A[1],u[0]+cap,u[1],u[2]-2*cap,5,bx+cap,xy,w-2*cap,5)};
+  const w=Math.round(182*fr),clipW=()=>{g.save();g.beginPath();g.rect(bx,xy,w,5);g.clip()};
+  nine(s=='blue'?'experience_bar_empty_blue':'experiencebarempty',182);
+  if(w>0){clipW();nine(s=='blue'?'experience_bar_full_blue':s=='white'?'experience_bar_full_white':'experiencebarfull',182);g.restore()}
+  const nm=$('nubOn').value,u=UV[1][s=='blue'?'experience_bar_nub_blue':'experiencenub'];
+  if(nm!='off'&&u){if(nm=='fill')clipW();[5,15,25,35,45,55,65,75,86,96,106,116,126,136,146,156,166,176].forEach(p=>{const sw=Math.min(u[2],181-p);g.drawImage(A[1],u[0],u[1],sw,5,bx+p,xy,sw,5)});if(nm=='fill')g.restore()}}
+ if(G.sL)txt(g,String(Math.floor(lvl)),bx+91,xy-8+ty,'#80ff20','center',true);
+ if(G.sB){spr(g,'hotbar_start_cap',bx,by);for(let i=0;i<9;i++)spr(g,'hotbar_0',bx+1+20*i,by);spr(g,'hotbar_end_cap',bx+181,by);
+  const frame=()=>{if(on('selOn'))spr(g,'selected_hotbar_slot',bx+20*sel-1,by-1)};
+  if(on('itemTop')){frame();drawItems(g,G)}else{drawItems(g,G);frame()}
+  slots.forEach((s,i)=>{const ix=bx+3+20*i,iy=by+3;
+   if(s.dur!==''&&s.dur!=null){const f=Math.max(0,Math.min(1,s.dur/100));g.fillStyle='#000';g.fillRect(ix+2,iy+13,13,2);g.fillStyle='hsl('+f*120+',100%,50%)';g.fillRect(ix+2,iy+13,Math.round(13*f),1)}
+   if(s.cnt!=='')txt(g,s.cnt,ix+17,iy+8+ty,'#fff','right',false)})}
+ return{W:TW,H:TH}}
+function renderE(c,k){const g0=c.getContext('2d'),names=[...document.querySelectorAll('#fx input:checked')].map(i=>i.value),n=Math.max(1,names.length),gap=v('egap')||0,vt=$('edir').value=='v';
+ const W=vt?24:n*24+(n-1)*gap,H=vt?n*24+(n-1)*gap:24;k=prep(c,W,H,k);c.width=W*k;c.height=H*k;const g=c.getContext('2d');g.setTransform(k,0,0,k,0,0);g.imageSmoothingEnabled=false;
+ names.forEach((e,i)=>{const x=vt?0:i*(24+gap),y=vt?i*(24+gap):0;if(on('ebg'))spr(g,'hud_mob_effect_background',x,y,2);spr(g,e,x+3,y+3,2)});return{W,H}}
+function rk(){return Math.max(1,Math.min(256,Math.round((v('rw')||16)/16)))}
+function renderR(c,k){const W=16;
+ if(!k){const cw=Math.max(64,Math.floor(Math.min(c.parentElement.clientWidth-24,innerHeight*.3,288)/16)*16),d=Math.max(1,devicePixelRatio||1);c.style.width=cw+'px';k=Math.max(1,Math.min(32,Math.ceil(cw*d/W)))}
+ c.width=W*k;c.height=W*k;const g=c.getContext('2d');g.setTransform(k,0,0,k,0,0);g.imageSmoothingEnabled=false;const s=RS;
+ if(s.k=='item'){const im=itemTex(s);if(im)drawFit(g,im,8,8,16)}
+ else if(s.name||s.f.up||s.f.west||s.f.south)cube(g,0,0,faceTex(s,'up'),faceTex(s,'west'),faceTex(s,'south'));
+ return{W,H:W}}
+function rInfo(){const k=rk();$('rinfo').textContent='Output: '+16*k+' × '+16*k+' px ('+k+'× nearest-neighbor)';[...$('rsz').children].forEach(b=>mark(b,+b.dataset.px==16*k))}
+const R={h:renderH,e:renderE,r:renderR};
+function draw(){renderH($('cv'));renderE($('ef'));renderR($('rc'));rInfo();dzSync()}
+async function expo(kind,copy){const t=document.createElement('canvas'),{W}=R[kind](t,1);let k=kind=='r'?rk():Math.max(1,Math.min(64,Math.round(v('tw')/W)));while(W*k>16000)k--;R[kind](t,k);
+ const fn=kind=='h'?'minecraft-hud':kind=='e'?'minecraft-effects':(RS.name.trim().toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'')||'render')+'_'+t.width+'px';
+ const b=await new Promise(r=>t.toBlob(r,'image/png'));if(!b)return say('Export failed');
+ if(!copy){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=fn+'.png';a.click();return say('Downloaded '+t.width+'px wide')}
+ try{if(navigator.clipboard&&window.ClipboardItem){await navigator.clipboard.write([new ClipboardItem({'image/png':b})]);flash();return say('Copied to clipboard')}}catch(e){}
+ try{const f=new File([b],fn+'.png',{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return say('Shared')}}catch(e){if(e.name=='AbortError')return}
+ showModal('Copy blocked','The browser blocks image copy on this page (it needs https). Long-press the image and choose Copy or Share.');const im=new Image();im.className='modal-img';im.src=URL.createObjectURL(b);$('nakoModalBody').appendChild(im)}
+const say=t=>{$('msg').textContent=t;setTimeout(()=>$('msg').textContent='',3500)};
+const flash=()=>{$('cp').classList.add('copy-success');setTimeout(()=>$('cp').classList.remove('copy-success'),1500)};
+let tab='h';function setTab(t){tab=t;document.body.dataset.tab=t;$('cv').hidden=t!='h';$('ef').hidden=t!='e';$('rc').hidden=t!='r';['H','E','R'].forEach(x=>mark($('t'+x),t==x.toLowerCase()));draw()}
+$('tH').onclick=()=>setTab('h');$('tE').onclick=()=>setTab('e');$('tR').onclick=()=>setTab('r');$('dl').onclick=()=>expo(tab);$('cp').onclick=()=>expo(tab,1);
+$('tr').onclick=()=>{Object.assign(slots[sel],{ox:0,oy:0,sc:100,rot:0});loadSlot();draw()};$('ex').onclick=()=>document.querySelectorAll('details.fold').forEach(d=>d.open=true);$('co').onclick=()=>document.querySelectorAll('details.fold').forEach(d=>d.open=false);
+for(let i=0;i<9;i++){const b=document.createElement('button');b.className='secondary interactive';b.textContent=i+1;b.onclick=()=>{sel=i;loadSlot();draw()};$('sl').appendChild(b)}
+function loadSlot(){const s=slots[sel];$('kind').value=s.k;$('nm').value=s.name;$('cnt').value=s.cnt;$('dshow').checked=s.dur!=='';setV('dur',s.dur===''?100:s.dur);$('ox').value=s.ox;$('oy').value=s.oy;setV('sc',s.sc);setV('rot',s.rot);[...$('sl').children].forEach((b,i)=>mark(b,i==sel));kindUI();links()}
+function kindUI(){const b=$('kind').value=='block';$('ub').style.display=b?'':'none';$('ui1').style.display=b?'none':''}
+function saveSlot(){const s=slots[sel];s.k=$('kind').value;s.name=$('nm').value;s.cnt=$('cnt').value.trim();s.dur=$('dshow').checked?String(v('dur')):'';s.ox=v('ox')||0;s.oy=v('oy')||0;s.sc=v('sc');s.rot=v('rot');kindUI();links()}
+function linkHTML(s){if(!s.name.trim())return'';
+ const row=(d,t)=>{const u=RAW+d+'/'+t+'.png',e=IC[u];return `${t}.png: <a href="${GH+d}/${t}.png" target="_blank">repo</a> | <a href="${u}" target="_blank">raw</a>${e&&e.err?' <span class="field-error">not found</span>':''}`};let o='';
+ if(s.k=='item'){const t=resolved(s);o=t?row('items',t):''}
+ else{const b=blockId(s);o=b?'block id: '+b+'<br>'+[...new Set(['up','west','south'].map(f=>faceName(b,f)).filter(Boolean))].map(t=>row('blocks',t.toLowerCase())).join('<br>'):'<span class="field-error">not found</span>'+(blocks?' in blocks.json':' (blocks.json not loaded)')}
+ if(!LG2.item.length)o+='<br>en_US.lang not loaded, using the name exactly as typed';return o}
+function links(){$('links').innerHTML=linkHTML(slots[sel]);$('rlinks').innerHTML=linkHTML(RS)}
+const DZ={},isImg=f=>/\.(png|jpe?g|webp|gif)$/i.test(f.name)||/^image\//.test(f.type);
+const up=(id,set,get)=>{const inp=$(id),z=document.createElement('div');z.className='dz';z.tabIndex=0;z.innerHTML='<img hidden alt=""><span></span>';inp.before(z);z.appendChild(inp);z.get=get;DZ[id]=z;
+ const go=f=>{if(!f)return;if(!isImg(f)){say('That file is not an image');return}const im=new Image();im._n=f.name;im.onload=()=>{set(im);draw()};im.src=URL.createObjectURL(f)};
+ inp.onchange=e=>{go(e.target.files[0]);inp.value=''};
+ z.onclick=e=>{if(e.target!==inp)inp.click()};z.onkeydown=e=>{if(e.key=='Enter'||e.key==' '){e.preventDefault();inp.click()}};
+ z.ondragover=e=>{e.preventDefault();e.stopPropagation();z.classList.add('hot')};z.ondragleave=e=>{e.stopPropagation();z.classList.remove('hot')};
+ z.ondrop=e=>{e.preventDefault();e.stopPropagation();z.classList.remove('hot');$('drop').classList.remove('hot');const fs=[...e.dataTransfer.files];go(fs.find(isImg)||fs[0])}};
+function dzSync(){for(const id in DZ){const z=DZ[id],im=z.get();if(z._init&&z._im===im)continue;z._init=1;z._im=im;const t=z.querySelector('img'),p=z.querySelector('span');
+ if(im){t.src=im.src;t.hidden=false;p.textContent=(im._n||'image')+' ('+im.naturalWidth+'×'+im.naturalHeight+'). Drop or tap to replace'}else{t.hidden=true;p.textContent='Drop image here or tap to choose'}}}
+up('upI',im=>slots[sel].img=im,()=>slots[sel].img);up('upT',im=>slots[sel].f.up=im,()=>slots[sel].f.up);up('upW',im=>slots[sel].f.west=im,()=>slots[sel].f.west);up('upN',im=>slots[sel].f.south=im,()=>slots[sel].f.south);
+function rUI(){const b=$('rkind').value=='block';$('rub').style.display=b?'':'none';$('rui1').style.display=b?'none':''}
+function saveR(){RS.k=$('rkind').value;RS.name=$('rnm').value;rUI();links()}
+up('rupI',im=>RS.img=im,()=>RS.img);up('rupT',im=>RS.f.up=im,()=>RS.f.up);up('rupW',im=>RS.f.west=im,()=>RS.f.west);up('rupS',im=>RS.f.south=im,()=>RS.f.south);
+$('rclr').onclick=()=>{RS.img=null;RS.f={};['rupI','rupT','rupW','rupS'].forEach(i=>$(i).value='');draw()};
+[16,32,64,128,256,512,1024,2048].forEach(p=>{const b=document.createElement('button');b.type='button';b.className='secondary interactive';b.textContent=p;b.dataset.px=p;b.onclick=()=>{$('rw').value=p;draw()};$('rsz').appendChild(b)});
+$('clr').onclick=()=>{slots[sel].img=null;slots[sel].f={};['upI','upT','upW','upN'].forEach(i=>$(i).value='');draw()};
+document.addEventListener('input',e=>{const t=e.target;if(t.type=='range')$(t.id+'N').value=t.value;else if(/N$/.test(t.id)&&$(t.id.slice(0,-1))&&$(t.id.slice(0,-1)).type=='range')$(t.id.slice(0,-1)).value=t.value;if(e.target.closest('#slotf')&&e.target.id!='bOn'&&e.target.id!='selOn')saveSlot();if(t.closest('#rnf'))saveR();draw()});
+$('cv').onclick=e=>{const r=$('cv').getBoundingClientRect(),x=(e.clientX-r.left)/r.width*LG.TW-LG.qx,y=(e.clientY-r.top)/r.height*LG.TH-LG.qy;
+ if(!LG.sB||y<LG.by-1||y>LG.by+23)return;const i=Math.floor((x-LG.bx-1)/20);if(i>=0&&i<9){sel=i;loadSlot();draw()}};
+$('fx').innerHTML=Object.keys(UV[2]).filter(n=>n.endsWith('_effect')).map(n=>`<label class="chk"><input type="checkbox" value="${n}"${/^(speed|regeneration)_effect$/.test(n)?' checked':''}> ${n.replace('_effect','').replace(/_/g,' ')}</label>`).join('');
+const status=()=>{$('st').innerHTML=[['atlas 1',A[1]],['atlas 2',A[2]],['font',fontOK],['blocks.json',blocks],['en_US.lang',LG2.item.length]].map(a=>`<span class="badge${a[1]?' badge-brand':''}">${a[0]+(a[1]?'':' (missing)')}</span>`).join('')};
+async function take(f){const n=f.name.toLowerCase();
+ if(n.endsWith('.lang')){if(n.includes('en_us')||!LG2.item.length)parseLang(await f.text())}
+ else if(n.endsWith('.json')){try{blocks=JSON.parse(await f.text())}catch(e){say('blocks.json is not valid JSON')}}
+ else if(/\.(ttf|otf|woff2?)$/.test(n)){const ff=new FontFace('MCSeven',await f.arrayBuffer());await ff.load();document.fonts.add(ff);fontOK=true}
+ else if(/\.(png|webp|jpg)$/.test(n)){const im=await new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.src=URL.createObjectURL(f)});
+  if(n.includes('hudscreen1'))A[1]=im;else if(n.includes('hudscreen2'))A[2]=im;else if(tab=='r'){RS.img=im;RS.k='item';$('rkind').value='item';rUI();links();draw()}else{slots[sel].img=im;slots[sel].k='item';loadSlot()}}}
+async function load(files){for(const f of files){if(f.name.toLowerCase().endsWith('.zip')){if(!window.JSZip){say('JSZip failed to load (offline?). Pick the files individually');continue}
+  const z=await JSZip.loadAsync(f);for(const e of Object.values(z.files)){if(!e.dir&&!e.name.includes('__MACOSX'))await take(new File([await e.async('blob')],e.name.split('/').pop()))}}else await take(f)}
+ status();links();draw()}
+$('pick').onclick=()=>$('files').click();$('files').onchange=e=>{load(e.target.files);e.target.value=''};
+addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('hot')});addEventListener('dragleave',()=>$('drop').classList.remove('hot'));
+addEventListener('drop',e=>{e.preventDefault();$('drop').classList.remove('hot');load(e.dataTransfer.files)});
+addEventListener('resize',draw);
+(()=>{const r=(a,b)=>a+Math.floor(Math.random()*(b-a+1));setV('hp',r(9,20));setV('fd',r(2,20));setV('arm',r(0,20));$('lvl').value=(Math.round(Math.random()*10000)/100).toFixed(2)})();
+status();loadSlot();setTab('h');
+</script>
+</body>
+</html>
