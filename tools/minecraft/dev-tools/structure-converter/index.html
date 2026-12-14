@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Structure converter</title>
+<link rel="stylesheet" href="/css/nako.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/gh/nako-hikari/assets@main/css/nako.css';">
+<style>
+.tabs { display: flex; gap: var(--space-sm); flex-wrap: wrap; }
+.tabs button { flex: 1; min-width: 120px; }
+.pane { display: none; margin-top: var(--space-md); }
+.pane.on { display: block; }
+.src { min-height: 240px; font-family: var(--font-mono); white-space: pre; overflow: auto; }
+.row { display: flex; gap: var(--space-sm); flex-wrap: wrap; align-items: flex-end; margin-top: var(--space-md); }
+.row > * { flex: 1; min-width: 140px; }
+.row button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-xs); }
+.tower { display: flex; flex-direction: column-reverse; gap: var(--space-xs); margin-top: var(--space-md); }
+.blk { padding: var(--space-xs) var(--space-sm); background: var(--input-bg); border: var(--border-width) solid var(--border-color); border-left-width: 4px; border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.blk.I { border-left-color: var(--impulse); }
+.blk.C { border-left-color: var(--chain); }
+.blk.R { border-left-color: var(--repeat); }
+</style>
+</head>
+<body>
+<div class="wrapper">
+    <div class="theme-toggle-row">
+        <button class="theme-toggle interactive" onclick="toggleTheme()" aria-label="Toggle theme">
+            <img id="theme-icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/moon.png" alt="">
+        </button>
+    </div>
+
+    <h1>Structure converter</h1>
+
+    <div class="card">
+        <label class="field-label" for="name">File name</label>
+        <input id="name" value="command_tower">
+
+        <div class="tabs" style="margin-top: var(--space-md);">
+            <button class="primary interactive" data-tab="fmt">Formatted</button>
+            <button class="secondary interactive" data-tab="plain">Plain list</button>
+            <button class="secondary interactive" data-tab="out">Structure to text</button>
+        </div>
+
+        <div class="pane on" id="pane-fmt">
+            <div class="field-hint">CMD:type:redstone:condition:tick, then the command on the next line. First block is the bottom.</div>
+            <textarea class="src" id="fmtSrc" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
+            <div class="field-error" id="fmtMsg" role="alert"></div>
+            <div class="row">
+                <button class="primary interactive" id="fmtDl" disabled>
+                    <img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/download.png" alt="">Download .mcstructure
+                </button>
+            </div>
+            <div class="tower" id="fmtTower"></div>
+        </div>
+
+        <div class="pane" id="pane-plain">
+            <div class="field-hint">One command per line. First line is the bottom, everything above it is an unconditional always active chain.</div>
+            <textarea class="src" id="plainSrc" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
+            <div class="field-error" id="plainMsg" role="alert"></div>
+            <div class="row">
+                <div>
+                    <label class="field-label" for="kind">First block</label>
+                    <select id="kind">
+                        <option value="R">Repeat</option>
+                        <option value="I">Impulse</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="field-label" for="firstAuto">First block power</label>
+                    <select id="firstAuto">
+                        <option value="1">Always active</option>
+                        <option value="0">Needs redstone</option>
+                    </select>
+                </div>
+            </div>
+            <div class="row">
+                <button class="primary interactive" id="plainDl" disabled>
+                    <img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/download.png" alt="">Download .mcstructure
+                </button>
+            </div>
+            <div class="tower" id="plainTower"></div>
+        </div>
+
+        <div class="pane" id="pane-out">
+            <div class="field-hint">Choose a .mcstructure, or drop one anywhere on the page.</div>
+            <input type="file" id="file" accept=".mcstructure">
+            <p id="outNote"></p>
+            <textarea class="src" id="outText" spellcheck="false" readonly></textarea>
+            <div class="row">
+                <button class="primary interactive" id="outCopy" disabled>
+                    <img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/copy.png" alt="">Copy
+                </button>
+                <button class="secondary interactive" id="outEdit" disabled>Open in Formatted</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="footer">
+        <div class="footer-title">Nako Hikari</div>
+        <div class="footer-links">
+            <a href="https://github.com/nako-hikari/" target="_blank" class="social">
+                <img src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/github.png" alt="GitHub">
+                GitHub
+            </a>
+            <a href="https://m.youtube.com/@NaCryst" target="_blank" class="social">
+                <img src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/youtube.png" alt="YouTube">
+                YouTube
+            </a>
+            <a href="https://www.tiktok.com/@nako_hikari_mc" target="_blank" class="social">
+                <img src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/tiktok.png" alt="TikTok">
+                TikTok
+            </a>
+            <a href="https://ko-fi.com/arialicee" target="_blank" class="social kofi">
+                <img src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/kofi.png" alt="Ko-fi">
+                Support me on Ko-fi
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="nakoModal">
+    <div class="modal">
+        <div class="modal-header">
+            <h2 class="modal-title" id="nakoModalTitle"></h2>
+            <button class="modal-close interactive" onclick="closeNakoModal()" aria-label="Close">
+                <img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/close.png" alt="">
+            </button>
+        </div>
+        <div class="modal-body" id="nakoModalBody"></div>
+        <div class="modal-footer" id="nakoModalFooter"></div>
+    </div>
+</div>
+
+<script>
+const enc = new TextEncoder();
+const $ = id => document.getElementById(id);
+
+function parse(text) {
+    const out = [];
+    let head = null;
+    text.split(/\r?\n/).forEach((line, i) => {
+        const t = line.trim(), at = 'Line ' + (i + 1) + ': ';
+        if (!t) return;
+        if (/^CMD:/i.test(t)) {
+            if (head) out.push({ ...head, cmd: '' });
+            const m = t.match(/^CMD:([RCI]):(NR|AA):([UC]):(\d+)$/i);
+            if (!m || +m[4] > 2147483647) throw at + 'bad header. Example: CMD:C:AA:U:0';
+            head = { type: m[1].toUpperCase(), auto: m[2].toUpperCase() == 'AA' ? 1 : 0, cond: m[3].toUpperCase() == 'C' ? 1 : 0, tick: +m[4] };
+        } else {
+            if (!head) throw at + 'expected a CMD: header. Keep each command on one line.';
+            if (enc.encode(t).length > 32767) throw at + 'command is over 32,767 bytes.';
+            out.push({ ...head, cmd: t });
+            head = null;
+        }
+    });
+    if (head) out.push({ ...head, cmd: '' });
+    if (!out.length) throw 'Add at least one command.';
+    return out;
+}
+
+function fromPlain(text, kind, auto) {
+    const out = [];
+    text.split(/\r?\n/).forEach((line, i) => {
+        const cmd = line.trim();
+        if (!cmd) return;
+        if (enc.encode(cmd).length > 32767) throw 'Line ' + (i + 1) + ': command is over 32,767 bytes.';
+        out.push(out.length ? { type: 'C', auto: 1, cond: 0, tick: 0, cmd } : { type: kind, auto, cond: 0, tick: 0, cmd });
+    });
+    if (!out.length) throw 'Add at least one command.';
+    return out;
+}
+
+function build(blocks) {
+    const a = [];
+    const num = (v, n, f) => { const d = new DataView(new ArrayBuffer(n)); d[f](0, v, true); a.push(...new Uint8Array(d.buffer)) };
+    const byte = v => a.push(v & 255), short = v => num(v, 2, 'setUint16'), int = v => num(v, 4, 'setInt32');
+    const str = s => { const b = enc.encode(s); short(b.length); for (const x of b) a.push(x) };
+    const tag = (t, n) => { byte(t); str(n) }, end = () => byte(0);
+    const B = (n, v) => { tag(1, n); byte(v) }, I = (n, v) => { tag(3, n); int(v) }, S = (n, v) => { tag(8, n); str(v) };
+    const C = n => tag(10, n), L = (n, t, len) => { tag(9, n); byte(t); int(len) };
+    const names = { R: 'repeating_command_block', C: 'chain_command_block', I: 'command_block' };
+    const keys = [], pal = [];
+    const idx = blocks.map(b => { const k = b.type + b.cond; let i = keys.indexOf(k); if (i < 0) { i = keys.push(k) - 1; pal.push(b) } return i });
+    C(''); I('compression', 0); I('format_version', 2);
+    L('size', 3, 3); int(1); int(blocks.length); int(1);
+    C('structure');
+    L('block_indices', 11, 1); int(idx.length); idx.forEach(int);
+    L('entities', 0, 0);
+    C('palette'); C('default');
+    L('block_palette', 10, pal.length);
+    for (const p of pal) {
+        S('name', 'minecraft:' + names[p.type]);
+        C('states'); B('conditional_bit', p.cond); I('facing_direction', 1); end();
+        I('version', 18168865); end();
+    }
+    C('block_position_data');
+    blocks.forEach((b, y) => {
+        C(String(y)); C('block_entity_data');
+        I('BlockEntityVersion', 0); S('Command', b.cmd); S('CustomName', '');
+        B('ExecuteOnFirstTick', b.type == 'R' ? 1 : 0);
+        I('LPCommandMode', 0); B('LPCondionalMode', 0); B('LPRedstoneMode', 0);
+        tag(4, 'LastExecution'); int(0); int(0);
+        S('LastOutput', ''); L('LastOutputParams', 8, 0);
+        I('SuccessCount', 0); I('TickDelay', b.tick); B('TrackOutput', 1); I('Version', 55);
+        B('auto', b.auto); B('conditionMet', 0); B('conditionalMode', b.cond);
+        S('id', 'CommandBlock'); B('powered', 0);
+        I('x', 0); I('y', y); I('z', 0);
+        end(); end();
+    });
+    end(); end(); end(); end();
+    L('structure_world_origin', 3, 3); int(0); int(0); int(0);
+    end();
+    return new Uint8Array(a);
+}
+
+function decode(buf) {
+    const d = new DataView(buf), td = new TextDecoder();
+    let p = 0;
+    const get = (n, f) => { const v = d[f](p, true); p += n; return v };
+    const str = () => { const n = get(2, 'getUint16'); const v = td.decode(new Uint8Array(buf, p, n)); p += n; return v };
+    const val = t => {
+        if (t == 1) return get(1, 'getInt8');
+        if (t == 2) return get(2, 'getInt16');
+        if (t == 3) return get(4, 'getInt32');
+        if (t == 4) return get(8, 'getBigInt64');
+        if (t == 5) return get(4, 'getFloat32');
+        if (t == 6) return get(8, 'getFloat64');
+        if (t == 8) return str();
+        if (t == 7 || t == 11 || t == 12) { const e = { 7: 1, 11: 3, 12: 4 }[t]; return Array.from({ length: get(4, 'getInt32') }, () => val(e)) }
+        if (t == 9) { const e = get(1, 'getUint8'); return Array.from({ length: get(4, 'getInt32') }, () => val(e)) }
+        if (t == 10) { const o = {}; let k; while ((k = get(1, 'getUint8'))) { const n = str(); o[n] = val(k) } return o }
+        throw 'Unknown tag';
+    };
+    if (get(1, 'getUint8') != 10) throw 'Not a structure';
+    str();
+    return val(10);
+}
+
+function extract(buf) {
+    const r = decode(buf), [, sy, sz] = r.size, pal = r.structure.palette.default;
+    const types = { 'minecraft:command_block': 'I', 'minecraft:repeating_command_block': 'R', 'minecraft:chain_command_block': 'C' };
+    const found = [];
+    r.structure.block_indices[0].forEach((pi, i) => {
+        const b = pal.block_palette[pi], type = b && types[b.name];
+        if (!type) return;
+        const e = (pal.block_position_data[i] || {}).block_entity_data || {};
+        found.push({
+            type, x: Math.floor(i / (sy * sz)), y: Math.floor(i / sz) % sy, z: i % sz,
+            auto: e.auto ? 1 : 0, cond: b.states.conditional_bit ? 1 : 0, tick: e.TickDelay || 0,
+            cmd: e.Command || '', face: b.states.facing_direction
+        });
+    });
+    if (!found.length) throw 'No command blocks';
+    found.sort((a, b) => a.x - b.x || a.z - b.z || a.y - b.y);
+    const notes = [found.length + ' command blocks read.'];
+    if (found.some(b => b.face != 1 || b.x != found[0].x || b.z != found[0].z)) notes.push('Not a single upward tower, rebuilding it will stack every block into one.');
+    if (found.some(b => /[\r\n]/.test(b.cmd))) notes.push('Line breaks inside commands were replaced with spaces.');
+    const text = found.map(b => ['CMD', b.type, b.auto ? 'AA' : 'NR', b.cond ? 'C' : 'U', b.tick].join(':') + '\n' + b.cmd.replace(/[\r\n]+/g, ' ')).join('\n');
+    return { text, note: notes.join(' ') };
+}
+
+const blocks = {};
+const jobs = {
+    fmt: () => parse($('fmtSrc').value),
+    plain: () => fromPlain($('plainSrc').value, $('kind').value, +$('firstAuto').value)
+};
+
+function draw(k) {
+    const msg = $(k + 'Msg'), tower = $(k + 'Tower');
+    tower.textContent = '';
+    msg.textContent = '';
+    blocks[k] = null;
+    if ($(k + 'Src').value.trim()) {
+        try { blocks[k] = jobs[k]() } catch (e) { msg.textContent = e }
+    }
+    $(k + 'Dl').disabled = !blocks[k];
+    (blocks[k] || []).forEach((b, i) => {
+        const d = document.createElement('div');
+        d.className = 'blk ' + b.type;
+        d.textContent = (i + 1) + '. ' + b.type + ' ' + (b.auto ? 'AA' : 'NR') + ' ' + (b.cond ? 'C' : 'U') + ' ' + b.tick + 't ' + b.cmd;
+        tower.append(d);
+    });
+}
+
+function save(k) {
+    const name = $('name').value.trim().replace(/[^\p{L}\p{N}_-]+/gu, '_') || 'command_tower';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([build(blocks[k])], { type: 'application/octet-stream' }));
+    a.download = name + '.mcstructure';
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+function show(tab) {
+    document.querySelectorAll('.tabs button').forEach(b => {
+        b.className = (b.dataset.tab == tab ? 'primary' : 'secondary') + ' interactive';
+    });
+    document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id == 'pane-' + tab));
+}
+
+async function openFile(f) {
+    if (!f) return;
+    show('out');
+    try {
+        const r = extract(await f.arrayBuffer());
+        $('outText').value = r.text;
+        $('outNote').textContent = r.note;
+        $('name').value = f.name.replace(/\.mcstructure$/i, '');
+        $('outCopy').disabled = false;
+        $('outEdit').disabled = false;
+    } catch (e) {
+        showModal('Notice', 'Could not read command blocks from ' + f.name + '.');
+    }
+}
+
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => show(b.dataset.tab));
+$('fmtSrc').oninput = () => draw('fmt');
+$('plainSrc').oninput = () => draw('plain');
+$('kind').onchange = $('firstAuto').onchange = () => draw('plain');
+$('fmtDl').onclick = () => save('fmt');
+$('plainDl').onclick = () => save('plain');
+$('file').onchange = e => { openFile(e.target.files[0]); e.target.value = '' };
+document.ondragover = e => e.preventDefault();
+document.ondrop = e => { e.preventDefault(); openFile(e.dataTransfer.files[0]) };
+
+$('outCopy').onclick = async () => {
+    const btn = $('outCopy');
+    try { await navigator.clipboard.writeText($('outText').value) }
+    catch (e) { $('outText').select(); return }
+    btn.classList.add('copy-success');
+    setTimeout(() => btn.classList.remove('copy-success'), 1200);
+};
+
+$('outEdit').onclick = () => {
+    $('fmtSrc').value = $('outText').value;
+    draw('fmt');
+    show('fmt');
+};
+
+function toggleTheme() {
+    const root = document.documentElement;
+    const btn = document.querySelector('.theme-toggle');
+    const icon = document.getElementById('theme-icon');
+    const goingLight = root.getAttribute('data-theme') !== 'light';
+
+    btn.classList.add('spinning');
+    setTimeout(() => btn.classList.remove('spinning'), 400);
+
+    if (goingLight) {
+        root.setAttribute('data-theme', 'light');
+        icon.src = 'https://raw.githubusercontent.com/nako-hikari/assets/main/ui/sun.png';
+        localStorage.setItem('nako-theme', 'light');
+    } else {
+        root.removeAttribute('data-theme');
+        icon.src = 'https://raw.githubusercontent.com/nako-hikari/assets/main/ui/moon.png';
+        localStorage.setItem('nako-theme', 'dark');
+    }
+}
+
+(function() {
+    if (localStorage.getItem('nako-theme') === 'light') {
+        document.documentElement.setAttribute('data-theme', 'light');
+        document.getElementById('theme-icon').src = 'https://raw.githubusercontent.com/nako-hikari/assets/main/ui/sun.png';
+    }
+})();
+
+function showModal(title, message, options) {
+    options = options || {};
+    document.getElementById('nakoModalTitle').textContent = title;
+    document.getElementById('nakoModalBody').textContent = message;
+
+    const footer = document.getElementById('nakoModalFooter');
+    footer.innerHTML = '';
+
+    if (options.onConfirm) {
+        const cancel = document.createElement('button');
+        cancel.className = 'secondary interactive';
+        cancel.textContent = options.cancelText || 'Cancel';
+        cancel.onclick = closeNakoModal;
+        footer.appendChild(cancel);
+
+        const confirmBtn = document.createElement('button');
+        confirmBtn.className = options.danger ? 'danger interactive' : 'primary interactive';
+        confirmBtn.textContent = options.confirmText || (options.danger ? 'Delete' : 'Confirm');
+        confirmBtn.onclick = () => { closeNakoModal(); options.onConfirm(); };
+        footer.appendChild(confirmBtn);
+    } else {
+        const ok = document.createElement('button');
+        ok.className = 'secondary interactive';
+        ok.textContent = 'OK';
+        ok.onclick = closeNakoModal;
+        footer.appendChild(ok);
+    }
+
+    document.getElementById('nakoModal').classList.add('open');
+}
+
+function closeNakoModal() {
+    document.getElementById('nakoModal').classList.remove('open');
+}
+
+document.getElementById('nakoModal').addEventListener('click', e => {
+    if (e.target.id === 'nakoModal') closeNakoModal();
+});
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeNakoModal();
+});
+
+window.alert = msg => showModal('Notice', String(msg));
+</script>
+</body>
+</html>
