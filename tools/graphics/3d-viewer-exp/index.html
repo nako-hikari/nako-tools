@@ -90,7 +90,7 @@ button.pill{border-radius:var(--radius-full)}
  <div class="bar">
   <div class="g"><button class="seg interactive" id="open"><img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/folder.png" alt="">Open</button></div>
   <div class="g" id="modes"><button class="seg interactive on" data-m="translate">Move</button><button class="seg interactive" data-m="rotate">Rotate</button><button class="seg interactive" data-m="scale">Scale</button><button class="seg interactive" data-m="off">Off</button></div>
-  <div class="g"><button class="seg interactive" id="home" title="Select root (H)"><img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/home.png" alt="">Root</button><button class="seg interactive" id="slow">Slow</button><button class="seg interactive" id="space" title="Gizmo space: world or local">World</button><button class="seg interactive" id="pivBtn" title="Move the pivot point of the model">Pivot</button><button class="seg interactive" id="bonesBtn"><img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/hand.png" alt="">Bones</button></div>
+  <div class="g"><button class="seg interactive" id="home" title="Select root (H)"><img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/home.png" alt="">Root</button><button class="seg interactive" id="slow">Slow</button><button class="seg interactive" id="space" title="Gizmo space: world or local">World</button><button class="seg interactive" id="pivBtn" title="Move the pivot point of the model">Pivot</button><button class="seg interactive" id="bonesBtn"><img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/hand.png" alt="">Bones</button><button class="seg interactive" id="partsBtn" title="Tap a material to move it on its own">Parts</button></div>
   <div class="g"><button class="seg interactive dim" id="undo">Undo</button><button class="seg interactive dim" id="redo">Redo</button></div>
   <div class="sp"></div>
   <div class="g"><button class="seg interactive" id="gear"><img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/settings.png" alt="">Settings</button><button class="seg interactive" id="copy"><img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/copy.png" alt="">Copy</button><button class="seg interactive" id="quick"><img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/download.png" alt="">PNG</button></div>
@@ -661,13 +661,81 @@ tc.addEventListener('dragging-changed',e=>controls.enabled=!e.value);
 tc.addEventListener('change',()=>dirty=true);
 let st=null,ps0=null,bs0=null,hb=null,rootB=null,ldrag=-1;
 const _wp=new THREE.Vector3(),_wq=new THREE.Quaternion(),_ws=new THREE.Vector3(),_ident=new THREE.Quaternion();
+/* ---- Parts: move, rotate and scale each material on its own ---- */
+let selPart=null,partStart=null;
+/* give every material of a multi-material mesh its own mesh, so it can move alone */
+function splitByMaterial(root){const list=[];root.traverse(o=>{if(o.isMesh&&Array.isArray(o.material)&&o.geometry.attributes.position)list.push(o);});
+ list.forEach(o=>{const g=o.geometry,mats=o.material,by=new Map();
+  NK.groups(o).forEach(gr=>{if(!mats[gr.mi])return;if(!by.has(gr.mi))by.set(gr.mi,[]);const a=by.get(gr.mi);for(let i=0;i<gr.idx.length;i++)a.push(gr.idx[i]);});
+  if(!by.size)return;
+  const subset=ids=>{const map=new Map(),old=[],index=new Uint32Array(ids.length);
+   ids.forEach((v,i)=>{let n=map.get(v);if(n===undefined){n=old.length;old.push(v);map.set(v,n);}index[i]=n;});
+   const take=a=>{const k=a.itemSize,T=(a.data?a.data.array:a.array).constructor,out=new T(old.length*k),get=['getX','getY','getZ','getW'];
+    old.forEach((v,i)=>{for(let c=0;c<k;c++)out[i*k+c]=a[get[c]](v);});return new THREE.BufferAttribute(out,k,a.normalized);};
+   const n=new THREE.BufferGeometry();for(const k in g.attributes)n.setAttribute(k,take(g.attributes[k]));
+   for(const k in g.morphAttributes)n.morphAttributes[k]=g.morphAttributes[k].map(a=>{const t=take(a);t.name=a.name;return t;});
+   n.morphTargetsRelative=g.morphTargetsRelative;n.setIndex(new THREE.BufferAttribute(index,1));n.computeBoundingBox();n.computeBoundingSphere();return n;};
+  const parts=[...by],infl=o.morphTargetInfluences,dict=o.morphTargetDictionary;
+  parts.slice(1).forEach(([mi,ids])=>{const geo=subset(ids);let m;
+   if(o.isSkinnedMesh){m=new THREE.SkinnedMesh(geo,mats[mi]);m.bind(o.skeleton,o.bindMatrix);}else m=new THREE.Mesh(geo,mats[mi]);
+   m.name=(o.name||'mesh')+'_'+(mats[mi].name||mi);m.renderOrder=o.renderOrder;if(infl){m.morphTargetInfluences=infl;m.morphTargetDictionary=dict;}o.add(m);});
+  o.geometry=subset(parts[0][1]);o.material=mats[parts[0][0]];if(infl){o.morphTargetInfluences=infl;o.morphTargetDictionary=dict;}});}
+/* offset of one part, in world space: frame * local transform about the part centre * frame inverse */
+function partMatrix(root,t){const F=root.userData.grp.matrixWorld,c=t.userData.c;
+ const D=new THREE.Matrix4().compose(c.clone().add(t.position),t.quaternion,t.scale).multiply(new THREE.Matrix4().makeTranslation(-c.x,-c.y,-c.z));
+ return F.clone().multiply(D).multiply(F.clone().invert());}
+const partMoved=t=>t.position.lengthSq()>1e-14||1-Math.abs(t.quaternion.w)>1e-12||t.scale.distanceToSquared(new THREE.Vector3(1,1,1))>1e-14;
+const anyPartMoved=()=>!!modelObj&&Object.values(modelObj.userData.parts||{}).some(partMoved);
+function placePart(o,root){const par=o.parent,parts=root.userData.parts||{},sm=o.userData.src&&o.userData.src[0],t=sm&&parts[sm.userData.sid],on=!!(t&&root.userData.grp&&partMoved(t));
+ const pb=par&&par.userData.base;if(!on&&!pb&&!o.userData.base&&!o.userData.partOn)return;
+ const base=par?new THREE.Matrix4().multiplyMatrices(pb||par.matrixWorld,o.matrix):o.matrix.clone();
+ o.userData.base=on||pb?base:null;o.userData.partOn=on;o.matrixWorld.copy(base);
+ if(o.isSkinnedMesh){o.bindMatrixInverse.copy(base).invert();if(on)o.bindMatrixInverse.multiply(partMatrix(root,t));}
+ else if(on)o.matrixWorld.premultiply(partMatrix(root,t));}
+function hookParts(root){root.userData.parts={};root.traverse(o=>{if(!o.isMesh)return;const P=Object.getPrototypeOf(o);
+ o.updateMatrixWorld=function(f){P.updateMatrixWorld.call(this,f);placePart(this,root);};
+ o.updateWorldMatrix=function(a,b){P.updateWorldMatrix.call(this,a,b);placePart(this,root);};});}
+const partMeshes=sid=>{const a=[];if(modelObj)modelObj.traverse(o=>{if(o.isMesh&&o.userData.src&&o.userData.src[0].userData.sid===sid&&o.geometry.attributes.position)a.push(o);});return a;};
+/* transform record of a part; its centre is measured the first time it is picked */
+function partOf(sid){const parts=modelObj.userData.parts||(modelObj.userData.parts={});if(parts[sid])return parts[sid];
+ scene.updateMatrixWorld();const box=new THREE.Box3(),v=new THREE.Vector3(),inv=modelObj.userData.grp.matrixWorld.clone().invert();
+ partMeshes(sid).forEach(o=>{const d=NK.posed(o,NK.I());NK.groups(o).forEach(gr=>{for(let i=0;i<gr.idx.length;i++)box.expandByPoint(v.fromArray(d.p,gr.idx[i]*3).applyMatrix4(inv));});});
+ if(box.isEmpty())return null;const t=new THREE.Object3D();t.userData.c=box.getCenter(new THREE.Vector3());t.userData.r=box.getSize(new THREE.Vector3()).length()/2;return parts[sid]=t;}
+const partWorld=t=>t.userData.c.clone().add(t.position).applyMatrix4(modelObj.userData.grp.matrixWorld);
+function pickPart(sid){if(!modelObj)return;if(S.pivEdit)setPivEdit(false);if(!partOf(sid))return toast('This material has no surfaces to move');
+ selPart=sid;selBone=null;selMat=sid;if(!tc.enabled&&!PT.on)$('#modes button[data-m="translate"]').click();attachRoot();refreshBoneUI();if(cur==='Parts'&&!$('#panel').hidden)build();toast('Part: '+MATS[sid].name);}
+function tapPart(x,y){if(!modelObj)return;const r=renderer.domElement.getBoundingClientRect(),rc=new THREE.Raycaster();scene.updateMatrixWorld();
+ rc.setFromCamera(new THREE.Vector2((x-r.left)/r.width*2-1,-((y-r.top)/r.height)*2+1),camera);
+ const a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),h=new THREE.Vector3();let best=null,bd=Infinity;
+ modelObj.traverse(o=>{if(!o.isMesh||!o.userData.src||!o.visible||![].concat(o.material).some(m=>m.visible))return;const d=NK.posed(o,NK.I());
+  NK.groups(o).forEach(gr=>{const n=gr.idx;for(let i=0;i<n.length;i+=3){a.fromArray(d.p,n[i]*3);b.fromArray(d.p,n[i+1]*3);c.fromArray(d.p,n[i+2]*3);
+   if(rc.ray.intersectTriangle(a,b,c,false,h)){const q=h.distanceTo(rc.ray.origin);if(q<bd){bd=q;best=o.userData.src[0].userData.sid;}}}});});
+ if(best)pickPart(best);}
+function dragPart(st){const t=modelObj.userData.parts[selPart],F=modelObj.userData.grp.matrixWorld,m=tc.mode;if(!t||!partStart)return;
+ if(m==='translate')t.position.copy(anchor.position).applyMatrix4(F.clone().invert()).sub(t.userData.c);
+ else if(m==='rotate'){const Fq=new THREE.Quaternion();F.decompose(new THREE.Vector3(),Fq,new THREE.Vector3());
+  const d=anchor.quaternion.clone().multiply(st.q.clone().invert()),dl=Fq.clone().invert().multiply(d).multiply(Fq);t.quaternion.copy(dl.multiply(partStart.q)).normalize();}
+ else t.scale.copy(partStart.s).multiply(anchor.scale);
+ updShadow();}
+function resetParts(all){if(!modelObj)return;const parts=modelObj.userData.parts||{},l=all?Object.values(parts):[parts[selPart]].filter(Boolean);
+ if(!l.length)return toast(all?'No parts were moved':'Pick a part first');const before=snapAll(l);
+ l.forEach(t=>{t.position.set(0,0,0);t.quaternion.set(0,0,0,1);t.scale.set(1,1,1);});pushH(before,snapAll(l));updShadow();syncAnchor();dirty=true;}
+function setPartMode(v){S.partMode=!!v;$('#partsBtn').classList.toggle('on',S.partMode);if(!S.partMode&&selPart)home();else if(S.partMode)toast('Tap a part of the model to move it');dirty=true;}
+function partsUI(b){const ids=Object.keys(MATS);
+ if(!modelObj||!ids.length){nrow(b,'Load a model to see its parts.');return;}
+ nrow(b,'Pick a material below, or turn on Parts in the top bar and tap the model. Then use Move, Rotate or Scale.');
+ brow(b,[[S.partMode?'Tap to pick: on':'Tap to pick: off',()=>{setPartMode(!S.partMode);build();},S.partMode?'pri':''],['Reset part',()=>resetParts(false)],['Reset all parts',()=>resetParts(true)],['Whole model',()=>{home();build();}]]);
+ ids.forEach(id=>{const r=document.createElement('div');r.className='row';const nm=document.createElement('label');nm.style.cssText='flex:1;cursor:pointer;color:'+(id===selPart?'var(--accent-light)':'var(--text-main)');nm.textContent=MATS[id].name;nm.onclick=()=>pickPart(id);
+  const ey=document.createElement('button');ey.className='seg interactive';ey.innerHTML='<img class="icon" src="'+IC+((OV[id]&&OV[id].hide)?'eye_closed.png':'eye_open.png')+'" alt="Show or hide">';ey.onclick=()=>{ovSet(id,{hide:(OV[id]&&OV[id].hide)?'auto':true});build();};r.append(nm,ey);b.appendChild(r);});}
 function syncAnchor(){
  if(S.pivEdit){anchor.position.copy(pivot.position);anchor.quaternion.copy(_ident);anchor.scale.set(1,1,1);anchor.updateMatrixWorld();return;}
- if(selBone){selBone.updateWorldMatrix(true,false);selBone.matrixWorld.decompose(_wp,_wq,_ws);anchor.position.copy(_wp);anchor.quaternion.copy(S.local||tc.mode==='scale'?_wq:_ident);}
+ const part=selPart&&modelObj&&(modelObj.userData.parts||{})[selPart];
+ if(part){const F=modelObj.userData.grp;F.updateWorldMatrix(true,false);F.matrixWorld.decompose(_wp,_wq,_ws);if(S.local||tc.mode==='scale')anchor.quaternion.copy(_wq).multiply(part.quaternion);else anchor.quaternion.copy(_ident);anchor.position.copy(partWorld(part));}
+ else if(selBone){selBone.updateWorldMatrix(true,false);selBone.matrixWorld.decompose(_wp,_wq,_ws);anchor.position.copy(_wp);anchor.quaternion.copy(S.local||tc.mode==='scale'?_wq:_ident);}
  else{anchor.position.copy(pivot.position);anchor.quaternion.copy(S.local?pivot.quaternion:_ident);}
  anchor.scale.set(1,1,1);anchor.updateMatrixWorld();}
 function attachRoot(){syncAnchor();tc.attach(anchor);}
-tc.addEventListener('mouseDown',()=>{const o=tc.object;if(!o)return;ringStart();hb=snapAll(S.pivEdit&&modelObj&&modelObj.userData.grp?[pivot,modelObj.userData.grp]:selBone?[selBone]:[pivot]);st={o,p:o.position.clone(),q:o.quaternion.clone(),s:o.scale.clone()};ps0={p:pivot.position.clone(),q:pivot.quaternion.clone(),s:pivot.scale.clone()};
+tc.addEventListener('mouseDown',()=>{const o=tc.object;if(!o)return;ringStart();hb=snapAll(S.pivEdit&&modelObj&&modelObj.userData.grp?[pivot,modelObj.userData.grp]:selBone?[selBone]:selPart?[modelObj.userData.parts[selPart]]:[pivot]);partStart=selPart&&!S.pivEdit?snapT(modelObj.userData.parts[selPart]):null;st={o,p:o.position.clone(),q:o.quaternion.clone(),s:o.scale.clone()};ps0={p:pivot.position.clone(),q:pivot.quaternion.clone(),s:pivot.scale.clone()};
  bs0=null;if(selBone){const b=selBone,pr=b.parent,wp=new THREE.Vector3(),wq=new THREE.Quaternion(),pq=new THREE.Quaternion(),sc=new THREE.Vector3();b.updateWorldMatrix(true,false);b.matrixWorld.decompose(wp,wq,sc);
   if(pr){pr.updateWorldMatrix(true,false);pr.matrixWorld.decompose(new THREE.Vector3(),pq,sc);}
   bs0={s:b.scale.clone(),wp,wq,pq,pinv:pr?pr.matrixWorld.clone().invert():new THREE.Matrix4()};}});
@@ -676,7 +744,8 @@ tc.addEventListener('objectChange',()=>{const o=tc.object;
  if(S.pivEdit&&o===anchor){if(tc.mode==='translate'&&st)movePivotTo(anchor.position);dirty=true;return;}
  if(ring&&st&&o===st.o&&tc.mode==='rotate')o.quaternion.setFromAxisAngle(ring.axis,ring.move(PTR.x,PTR.y)*(S.slow?S.slowK:1)).multiply(st.q).normalize();
  else if(S.slow&&st&&o===st.o){const k=S.slowK,np=o.position.clone(),nq=o.quaternion.clone(),ns=o.scale.clone();o.position.copy(st.p).lerp(np,k);o.quaternion.copy(st.q).slerp(nq,k);o.scale.copy(st.s).lerp(ns,k);}
- if(o===anchor&&st&&bs0&&selBone){const m=tc.mode,b=selBone;
+ if(o===anchor&&st&&selPart){dragPart(st);}
+ else if(o===anchor&&st&&bs0&&selBone){const m=tc.mode,b=selBone;
   if(m==='translate')b.position.copy(bs0.wp.clone().add(anchor.position.clone().sub(st.p)).applyMatrix4(bs0.pinv));
   else if(m==='rotate'){const d=anchor.quaternion.clone().multiply(st.q.clone().invert()).multiply(bs0.wq);b.quaternion.copy(bs0.pq.clone().invert().multiply(d).normalize());}
   else b.scale.set(bs0.s.x*anchor.scale.x,bs0.s.y*anchor.scale.y,bs0.s.z*anchor.scale.z);
@@ -697,7 +766,7 @@ function movePivotTo(w){const g=modelObj&&modelObj.userData.grp;if(!g)return;piv
  const dl=w.clone().sub(pivot.position).applyQuaternion(pivot.quaternion.clone().invert()).divide(pivot.scale);
  g.position.sub(dl);pivot.position.copy(w);pivot.updateMatrixWorld(true);S.lift=pivot.position.y;syncUI();updShadow();dirty=true;}
 function setPivEdit(v){S.pivEdit=!!v;$('#pivBtn').classList.toggle('on',S.pivEdit);
- if(S.pivEdit){selBone=null;const b=document.querySelector('#modes button[data-m="translate"]');if(b)b.click();toast('Drag the gizmo to move the pivot point. Rotate and scale will use it.');}
+ if(S.pivEdit){selBone=null;selPart=null;const b=document.querySelector('#modes button[data-m="translate"]');if(b)b.click();toast('Drag the gizmo to move the pivot point. Rotate and scale will use it.');}
  attachRoot();refreshBoneUI();dirty=true;}
 function pivotTo(kind){const g=modelObj&&modelObj.userData.grp;if(!g)return toast('Load a model first');const b0=snapAll([pivot,g]);let w;pivot.updateMatrixWorld(true);
  if(kind==='center')w=new THREE.Box3().setFromObject(pivot).getCenter(new THREE.Vector3());
@@ -728,8 +797,8 @@ function updBones(){if(!boneGrp.visible)return;if(skelH)skelH.visible=!mainActiv
   m.visible=!b.userData.hidden&&(!mainActive()||b.userData.main)&&(!S.boneOnly||!selBone||sel||b===selBone.parent||b.parent===selBone);});}
 function refreshBoneUI(){renderTree();dirty=true;}
 function pickBone(b){if(S.pivEdit)setPivEdit(false);if(b.userData.locked)return toast('Bone is locked: '+(b.name||'unnamed'));if(b.userData.hidden)return toast('Bone is hidden: '+(b.name||'unnamed'));
- selBone=b;for(let y=b.parent;y&&y.isBone;y=y.parent)BT.open.add(y);attachRoot();refreshBoneUI();toast('Bone: '+(b.name||'unnamed'));}
-function home(){selBone=null;attachRoot();refreshBoneUI();toast('Root selected: moving the whole model');}
+ selPart=null;selBone=b;for(let y=b.parent;y&&y.isBone;y=y.parent)BT.open.add(y);attachRoot();refreshBoneUI();toast('Bone: '+(b.name||'unnamed'));}
+function home(){selBone=null;selPart=null;attachRoot();refreshBoneUI();toast('Root selected: moving the whole model');}
 const restore=b=>{const r=b.userData.rest;if(r){b.position.copy(r.p);b.quaternion.copy(r.q);b.scale.copy(r.s);}};
 
 const HIST={u:[],r:[]};
@@ -805,11 +874,11 @@ function mirrorRun(mode){
  pushH(before,snapAll(dst));syncAnchor();dirty=true;toast('Mirrored '+dst.length+' bones');}
 {const el=renderer.domElement;let d0=null,onG=false;
  el.addEventListener('pointerdown',e=>{d0={x:e.clientX,y:e.clientY,t:performance.now()};onG=tc.axis!==null;});
- el.addEventListener('pointerup',e=>{if(!d0||onG||tc.dragging||ldrag>=0||!boneGrp.visible)return;
+ el.addEventListener('pointerup',e=>{if(!d0||onG||tc.dragging||ldrag>=0||(!boneGrp.visible&&!S.partMode))return;
   if(Math.hypot(e.clientX-d0.x,e.clientY-d0.y)>6||performance.now()-d0.t>500)return;
   const r=el.getBoundingClientRect();let best=null,bd=26;
   bmesh.forEach(m=>{if(!m.visible||m.userData.bone.userData.locked)return;const p=m.position.clone().project(camera);if(p.z>1)return;const dd=Math.hypot((p.x*.5+.5)*r.width-(e.clientX-r.left),(-p.y*.5+.5)*r.height-(e.clientY-r.top));if(dd<bd){bd=dd;best=m;}});
-  if(best)pickBone(best.userData.bone);});}
+  if(best)pickBone(best.userData.bone);else if(S.partMode&&!PT.on)tapPart(e.clientX,e.clientY);});}
 
 {const rc=new THREE.Raycaster(),sph=new THREE.Sphere(),hit=new THREE.Vector3(),dv=new THREE.Vector3();
  const ndc=e=>{const r=view.getBoundingClientRect();return new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1);};
@@ -872,6 +941,7 @@ new ResizeObserver(onResize).observe(view);
 controls.addEventListener('change',dynBump);tc.addEventListener('change',()=>{if(tc.dragging)dynBump();});
 const _lc=new THREE.OrthographicCamera(-1,1,1,-1,.1,10),_lv=new THREE.Vector3(),_lp=new THREE.Vector3();
 function updShadow(){const b=new THREE.Box3().setFromObject(pivot); if(b.isEmpty())return;
+ if(modelObj&&modelObj.userData.grp)Object.values(modelObj.userData.parts||{}).forEach(t=>{if(!partMoved(t))return;const g=modelObj.userData.grp;g.updateWorldMatrix(true,false);const r=t.userData.r*Math.max(t.scale.x,t.scale.y,t.scale.z)*g.matrixWorld.getMaxScaleOnAxis(),w=partWorld(t);b.expandByPoint(w.clone().addScalar(r));b.expandByPoint(w.addScalar(-r));});
  const sp=b.getBoundingSphere(new THREE.Sphere()); R=Math.max(sp.radius,.05);ctr.copy(sp.center); const D=R*6,s=sp.center;
  sun.target.position.copy(s); sun.target.updateMatrixWorld(); sun.position.copy(s).addScaledVector(sunDir,D);
  _lc.position.copy(sun.position);_lc.up.set(0,1,0);_lc.lookAt(s);_lc.updateMatrixWorld(true);
@@ -1012,6 +1082,7 @@ function setObject(obj){
  ptStop();
  MATS={};OV={};selMat=null;mixer=null;act=null;clips=[];modelObj=obj;if(S.pivEdit)setPivEdit(false);HIST.u.length=0;HIST.r.length=0;updHist();
  const mx=renderer.capabilities.getMaxAnisotropy();
+ selPart=null;splitByMaterial(obj);
  obj.traverse(o=>{if(o.isPoints){[].concat(o.material).forEach(m=>{m.userData.sid=m.userData.sid||m.uuid;if(!MATS[m.userData.sid])MATS[m.userData.sid]={name:(m.name||'points')+' (points)'};baseOf(m);});o.userData.pts=true;return;}
   if(!o.isMesh)return; o.castShadow=o.receiveShadow=true; o.frustumCulled=false;
   const conv=m=>{ if(m.isMeshStandardMaterial||m.isMeshBasicMaterial)return m;
@@ -1022,6 +1093,7 @@ function setObject(obj){
   const cvA=srcA.map(m=>{const n=conv(m);n.userData.sid=m.userData.sid;return n;});srcA.forEach(baseOf);cvA.forEach(baseOf);
   o.userData.src=srcA;o.userData.lit=cvA;o.userData.flat=[];o.userData.multi=Array.isArray(o.material);o.material=o.userData.multi?cvA:cvA[0];o.userData.orig=o.material;
   [].concat(o.material).forEach(m=>{for(const k in m){const t=m[k];if(t&&t.isTexture)t.anisotropy=mx;} m.needsUpdate=true;});});
+ hookParts(obj);
  pivot.clear(); pivot.position.set(0,0,0);pivot.rotation.set(0,0,0);pivot.scale.set(1,1,1);
  obj.updateMatrixWorld(true);
  const b=new THREE.Box3().setFromObject(obj),sz=b.getSize(new THREE.Vector3()),c=b.getCenter(new THREE.Vector3()),k=2/Math.max(sz.x,sz.y,sz.z,1e-6);
@@ -1102,7 +1174,7 @@ const isModel=n=>/\.(glb|gltf|vrm|fbx|pmx|obj|stl|ply|dae|3ds|3mf|bbmodel|json)$
 function saveModelState(){if(!curModel||!MODELS[curModel]||!modelObj)return;
  MODELS[curModel].st={MATS,OV,selMat,hu:HIST.u,hr:HIST.r,INFO,g:modelObj.userData.grp||modelObj.parent,pp:pivot.position.clone(),pr:pivot.rotation.clone(),ps:pivot.scale.clone(),so:{oscale:S.oscale,roty:S.roty,lift:S.lift},sb:bones.indexOf(selBone),cp:camera.position.clone(),ct:controls.target.clone()};}
 function restoreModel(name){ptStop();const m=MODELS[name],st=m.st,obj=m.obj;
- MATS=st.MATS;OV=st.OV;selMat=st.selMat;mixer=null;act=null;clips=[];modelObj=obj;if(S.pivEdit)setPivEdit(false);HIST.u=st.hu;HIST.r=st.hr;updHist();INFO=st.INFO;
+ MATS=st.MATS;OV=st.OV;selMat=st.selMat;mixer=null;act=null;clips=[];selPart=null;modelObj=obj;if(S.pivEdit)setPivEdit(false);HIST.u=st.hu;HIST.r=st.hr;updHist();INFO=st.INFO;
  pivot.clear();pivot.add(st.g);pivot.position.copy(st.pp);pivot.rotation.copy(st.pr);pivot.scale.copy(st.ps);pivot.updateMatrixWorld(true);
  buildBones(obj);selBone=st.sb>=0?bones[st.sb]:null;attachRoot();
  Object.assign(S,st.so);camera.position.copy(st.cp);controls.target.copy(st.ct);controls.update();
@@ -1445,7 +1517,8 @@ Object.assign(TABS,{
  Anim:[['f',animUI],['r','animSpd','Speed',.05,3,.05],['t','animLoop','Loop']],
  Looks:[['f',looksUI]],
  Info:[['f',infoUI]]});
-{const o={};['Look','Materials','Light','Rim & Fill','Sky','Bloom','Stage','Fog','Bones','Anim','Object','Camera','Looks','Info','About','Export'].forEach(k=>{o[k]=TABS[k];delete TABS[k];});Object.assign(TABS,o);}
+TABS.Parts=[['f',partsUI]];
+{const o={};['Look','Materials','Parts','Light','Rim & Fill','Sky','Bloom','Stage','Fog','Bones','Anim','Object','Camera','Looks','Info','About','Export'].forEach(k=>{o[k]=TABS[k];delete TABS[k];});Object.assign(TABS,o);}
 /* ---- extra formats ---- */
 const EXTRA=/\.(obj|stl|ply|dae|3ds|3mf)$/i;
 const toSRGBTex=m=>[m.map,m.emissiveMap].forEach(t=>{if(t)t.encoding=THREE.sRGBEncoding;});
@@ -1474,7 +1547,7 @@ function loadExtra(name,mgr,files){const ext=name.split('.').pop().toLowerCase()
  return {o,note};}
 function turnUpright(){const o=modelObj;if(!o||!o.userData.grp)return toast('Load a model first');const g=o.userData.grp;
  o.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),Math.PI/2));
- g.remove(o);o.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(o),sz=b.getSize(new THREE.Vector3()),c=b.getCenter(new THREE.Vector3()),k=2/Math.max(sz.x,sz.y,sz.z,1e-6);g.add(o);
+ selPart=null;o.userData.parts={};g.remove(o);o.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(o),sz=b.getSize(new THREE.Vector3()),c=b.getCenter(new THREE.Vector3()),k=2/Math.max(sz.x,sz.y,sz.z,1e-6);g.add(o);
  g.scale.setScalar(k);g.position.set(-c.x*k,-b.min.y*k,-c.z*k);g.userData.g0=g.position.clone();pivot.updateMatrixWorld(true);HIST.u.length=0;HIST.r.length=0;updHist();syncAnchor();updShadow();fit();dirty=true;}
 
 /* ---- model converter ---- */
@@ -1500,7 +1573,8 @@ async function doConvert(){if(!modelObj)return toast('Load a model first');if(bu
   const g=modelObj.userData.grp,fmt=+S.cvFmt,k=+S.cvScale||1;pivot.updateMatrixWorld(true);
   const G=+S.cvXform?new THREE.Matrix4().compose(g.userData.g0,new THREE.Quaternion(),g.scale):g.matrixWorld;
   const M=NK.mul([k,0,0,0,0,k,0,0,0,0,k,0,0,0,0,1],NK.inv(G.elements));
-  const opt={M,pose:+S.cvPose,matInfo:exportMat,encode:encodeTex};
+  const keep=+S.cvPose&&!anyPartMoved();if(+S.cvPose&&!keep&&fmt<2)toast('Moved parts: saving with the pose baked in');
+  const opt={M,pose:keep?1:0,matInfo:exportMat,encode:encodeTex};
   const base=(modelName||'model').replace(/\.[^.]+$/,'').replace(/[\\/:*?"<>|]+/g,'_')||'model';
   if(fmt===2){const r=await NK.obj(modelObj,Object.assign(opt,{mtlName:'model.mtl'})),z=new JSZip();z.file('model.obj',r.obj);z.file('model.mtl',r.mtl);for(const n in r.files)z.file(n,r.files[n]);blob=await z.generateAsync({type:'blob',compression:'DEFLATE'});name=base+'-obj.zip';}
   else if(fmt===3){blob=new Blob([NK.stl(modelObj,opt)],{type:'model/stl'});name=base+'.stl';}
@@ -1617,7 +1691,7 @@ function gather(){pivot.updateMatrixWorld(true);const batches=[],materials=[],id
 function geoSig(){if(!modelObj)return '';let h=0,n=0;const add=a=>{for(let i=0;i<a.length;i++){h=(h*31+Math.round(a[i]*1e4))|0;n++;}};
  add(modelObj.matrixWorld.elements);for(const b of bones)add(b.matrixWorld.elements);modelObj.traverse(o=>{if(o.morphTargetInfluences)add(o.morphTargetInfluences);});
  let tex=0;modelObj.traverse(o=>{if(o.userData.src)for(const m of o.userData.src){if(m.map&&m.map.image)tex++;if(m.emissiveMap&&m.emissiveMap.image)tex++;}});
- return [modelObj.uuid,h,n,tex,JSON.stringify(OV),S.dbl,S.shade,S.rMin,S.mMul,S.emiMul].join('|');}
+ return [modelObj.uuid,JSON.stringify(Object.entries(modelObj.userData.parts||{}).map(([k,t])=>[k,t.position,t.quaternion.toArray(),t.scale])),h,n,tex,JSON.stringify(OV),S.dbl,S.shade,S.rMin,S.mMul,S.emiMul].join('|');}
 const linRGB=hex=>{const c=new THREE.Color(hex).convertSRGBToLinear();return [c.r,c.g,c.b];};
 
 /* ---- realistic ground shadow (contact hardening) ---- */
@@ -1967,6 +2041,7 @@ $('#envf').onchange=e=>{if(e.target.files[0])loadEnvFile(e.target.files[0]);e.ta
   const hit=rc.intersectObject(pivot,true).find(h=>h.object.isMesh&&h.object.userData.src);
   if(hit){const sm=hit.object.userData.src[(hit.face&&hit.face.materialIndex)||0]||hit.object.userData.src[0];selMat=sm.userData.sid;build();toast('Material: '+MATS[selMat].name);}});}
 $('#home').onclick=()=>home();
+$('#partsBtn').onclick=()=>setPartMode(!S.partMode);
 $('#undo').onclick=()=>undo();
 $('#redo').onclick=()=>redo();
 $('#bonesBtn').onclick=()=>{if(!bones.length)return toast('This model has no bones');S.showBones=!S.showBones;syncUI();apply();toast(S.showBones?'Tap a point to pick a bone':'Bones hidden');};
