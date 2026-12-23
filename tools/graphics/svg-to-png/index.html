@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SVG to PNG</title>
+    <link rel="stylesheet" href="/css/nako.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/gh/nako-hikari/assets@main/css/nako.css';">
+    <style>
+        .tool-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: var(--space-md);
+            margin-bottom: var(--space-lg);
+        }
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: var(--space-sm);
+        }
+        .drop-zone {
+            border: 2px dashed var(--border-color);
+            border-radius: var(--radius-md);
+            background: var(--input-bg);
+            padding: var(--space-2xl) var(--space-lg);
+            text-align: center;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: var(--space-sm);
+            transition: border-color var(--transition-fast), background var(--transition-fast);
+        }
+        .drop-zone.dragover {
+            border-color: var(--accent-light);
+            background: var(--accent-dark-100);
+        }
+        .controls-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: var(--space-md); 
+            align-items: end;
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-xs);
+        }
+        .link-row {
+            display: flex;
+            align-items: center;
+            gap: var(--space-xs);
+        }
+        .link-btn {
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: var(--space-xs) var(--space-sm);
+            min-height: 36px;
+        }
+        .link-btn.unlinked {
+            opacity: 0.55;
+        }
+        .preset-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--space-xs);
+            margin-top: var(--space-md);
+        }
+        .preset-btn.active {
+            background: var(--accent-dark);
+            border-color: var(--accent-light);
+            color: var(--text-on-brand);
+        }
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: var(--space-sm);
+            margin-top: var(--space-lg);
+            margin-bottom: var(--space-md);
+        }
+        .toolbar-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--space-sm);
+            align-items: center;
+        }
+        .file-list {
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-sm);
+        }
+        .file-row {
+            display: flex;
+            align-items: center;
+            gap: var(--space-md);
+            padding: var(--space-sm) var(--space-md);
+            border-left: 4px solid var(--accent-light);
+            background: var(--box-bg);
+            border-radius: var(--radius-sm);
+            border-top: var(--border-width) solid var(--border-color);
+            border-right: var(--border-width) solid var(--border-color);
+            border-bottom: var(--border-width) solid var(--border-color);
+        }
+        .thumb {
+            width: 48px;
+            height: 48px;
+            border-radius: var(--radius-sm);
+            border: var(--border-width) solid var(--border-color);
+            background-image:
+                linear-gradient(45deg, var(--input-bg) 25%, transparent 25%),
+                linear-gradient(-45deg, var(--input-bg) 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, var(--input-bg) 75%),
+                linear-gradient(-45deg, transparent 75%, var(--input-bg) 75%);
+            background-size: 12px 12px;
+            background-position: 0 0, 0 6px, 6px -6px, -6px 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            overflow: hidden;
+        }
+        .thumb img {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+        .file-meta {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .file-name {
+            font-weight: var(--fw-medium);
+            color: var(--text-bright);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .file-dims {
+            font-family: var(--font-mono);
+            font-size: var(--fs-xs);
+            color: var(--text-muted);
+        }
+        .row-actions {
+            display: flex;
+            align-items: center;
+            gap: var(--space-xs);
+            flex-shrink: 0;
+        }
+        .empty-state {
+            text-align: center;
+            padding: var(--space-xl);
+            color: var(--text-muted);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: var(--space-sm);
+        }
+        .hidden-input {
+            display: none;
+        }
+        .inline-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: var(--space-xs);
+        }
+        @media (max-width: 600px) {
+            .file-row {
+                flex-wrap: wrap;
+            }
+            .row-actions {
+                width: 100%;
+                justify-content: flex-end;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="wrapper">
+        <header class="tool-header">
+            <h1>SVG to PNG</h1>
+            <div class="header-actions">
+                <button class="theme-toggle interactive" onclick="toggleTheme()" aria-label="Toggle theme">
+                    <img id="theme-icon" class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/moon.png" alt="">
+                </button>
+            </div>
+        </header>
+
+        <div class="card">
+            <input type="file" id="fileInput" class="hidden-input" accept=".svg,image/svg+xml" multiple>
+            <div id="dropZone" class="drop-zone interactive" role="button" tabindex="0" aria-label="Choose SVG files">
+                <img class="icon icon-xl" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/upload.png" alt="">
+                <button type="button" class="primary interactive inline-btn" id="pickBtn">
+                    <img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/folder.png" alt="">
+                    Choose SVG
+                </button>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="controls-grid">
+                <div class="control-group">
+                    <label class="field-label" for="widthInput">Width (px)</label>
+                    <input type="number" id="widthInput" min="1" max="16384" value="1024">
+                </div>
+                <div class="control-group">
+                    <label class="field-label" for="heightInput">Height (px)</label>
+                    <div class="link-row">
+                        <input type="number" id="heightInput" min="1" max="16384" value="1024">
+                        <button type="button" id="linkBtn" class="secondary interactive link-btn" title="Link aspect ratio" aria-label="Link aspect ratio" aria-pressed="true">
+                            <img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/link_chain.png" alt="">
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div class="preset-row" id="presetRow">
+                <button type="button" class="secondary interactive preset-btn" data-size="64">64</button>
+                <button type="button" class="secondary interactive preset-btn" data-size="128">128</button>
+                <button type="button" class="secondary interactive preset-btn" data-size="256">256</button>
+                <button type="button" class="secondary interactive preset-btn" data-size="512">512</button>
+                <button type="button" class="secondary interactive preset-btn active" data-size="1024">1024</button>
+                <button type="button" class="secondary interactive preset-btn" data-size="2048">2048</button>
+                <button type="button" class="secondary interactive preset-btn" data-size="4096">4096</button>
+            </div>
+        </div>
+
+        <div class="toolbar">
+            <span class="badge" id="countBadge">0 files</span>
+            <div class="toolbar-actions">
+                <button type="button" id="downloadZipBtn" class="primary interactive inline-btn" disabled>
+                    <img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/download.png" alt="">
+                    Download ZIP
+                </button>
+                <button type="button" id="clearAllBtn" class="danger interactive inline-btn" disabled>
+                    <img class="icon icon-on-brand" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/trash.png" alt="">
+                    Clear
+                </button>
+            </div>
+        </div>
+
+        <div class="card">
+            <div id="fileList" class="file-list">
+                <div class="empty-state" id="emptyState">
+                    <img class="icon icon-xl" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/image.png" alt="">
+                    <span>No SVGs selected</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer">
+            <div class="footer-title">Nako Hikari</div>
+            <div class="footer-links">
+                <a href="https://github.com/nako-hikari/" target="_blank" class="social">
+                    <img src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/github.png" alt="GitHub">
+                    GitHub
+                </a>
+                <a href="https://m.youtube.com/@NaCryst" target="_blank" class="social">
+                    <img src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/youtube.png" alt="YouTube">
+                    YouTube
+                </a>
+                <a href="https://www.tiktok.com/@nako_hikari_mc" target="_blank" class="social">
+                    <img src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/tiktok.png" alt="TikTok">
+                    TikTok
+                </a>
+                <a href="https://ko-fi.com/arialicee" target="_blank" class="social kofi">
+                    <img src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/kofi.png" alt="Ko-fi">
+                    Support me on Ko-fi
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="nakoModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h2 class="modal-title" id="nakoModalTitle"></h2>
+                <button class="modal-close interactive" onclick="closeNakoModal()" aria-label="Close">
+                    <img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/close.png" alt="">
+                </button>
+            </div>
+            <div class="modal-body" id="nakoModalBody"></div>
+            <div class="modal-footer" id="nakoModalFooter"></div>
+        </div>
+    </div>
+
+    <script>
+        function toggleTheme() {
+            const root = document.documentElement;
+            const btn = document.querySelector('.theme-toggle');
+            const icon = document.getElementById('theme-icon');
+            const goingLight = root.getAttribute('data-theme') !== 'light';
+
+            btn.classList.add('spinning');
+            setTimeout(() => btn.classList.remove('spinning'), 400);
+
+            if (goingLight) {
+                root.setAttribute('data-theme', 'light');
+                icon.src = 'https://raw.githubusercontent.com/nako-hikari/assets/main/ui/sun.png';
+                localStorage.setItem('nako-theme', 'light');
+            } else {
+                root.removeAttribute('data-theme');
+                icon.src = 'https://raw.githubusercontent.com/nako-hikari/assets/main/ui/moon.png';
+                localStorage.setItem('nako-theme', 'dark');
+            }
+        }
+
+        (function() {
+            if (localStorage.getItem('nako-theme') === 'light') {
+                document.documentElement.setAttribute('data-theme', 'light');
+                document.getElementById('theme-icon').src = 'https://raw.githubusercontent.com/nako-hikari/assets/main/ui/sun.png';
+            }
+        })();
+
+        function showModal(title, message, options) {
+            options = options || {};
+            document.getElementById('nakoModalTitle').textContent = title;
+            document.getElementById('nakoModalBody').textContent = message;
+
+            const footer = document.getElementById('nakoModalFooter');
+            footer.innerHTML = '';
+
+            if (options.onConfirm) {
+                const cancel = document.createElement('button');
+                cancel.className = 'secondary interactive';
+                cancel.textContent = options.cancelText || 'Cancel';
+                cancel.onclick = closeNakoModal;
+                footer.appendChild(cancel);
+
+                const confirmBtn = document.createElement('button');
+                confirmBtn.className = options.danger ? 'danger interactive' : 'primary interactive';
+                confirmBtn.textContent = options.confirmText || (options.danger ? 'Delete' : 'Confirm');
+                confirmBtn.onclick = () => { closeNakoModal(); options.onConfirm(); };
+                footer.appendChild(confirmBtn);
+            } else {
+                const ok = document.createElement('button');
+                ok.className = 'secondary interactive';
+                ok.textContent = 'OK';
+                ok.onclick = closeNakoModal;
+                footer.appendChild(ok);
+            }
+
+            document.getElementById('nakoModal').classList.add('open');
+        }
+
+        function closeNakoModal() {
+            document.getElementById('nakoModal').classList.remove('open');
+        }
+
+        document.getElementById('nakoModal').addEventListener('click', e => {
+            if (e.target.id === 'nakoModal') closeNakoModal();
+        });
+        document.addEventListener('keydown', e => {
+            if (e.key === 'Escape') closeNakoModal();
+        });
+        window.alert = msg => showModal('Notice', String(msg));
+
+        const items = [];
+        let linked = true;
+        let ratio = 1;
+        let seq = 0;
+
+        const fileInput = document.getElementById('fileInput');
+        const dropZone = document.getElementById('dropZone');
+        const pickBtn = document.getElementById('pickBtn');
+        const widthInput = document.getElementById('widthInput');
+        const heightInput = document.getElementById('heightInput');
+        const linkBtn = document.getElementById('linkBtn');
+        const presetRow = document.getElementById('presetRow');
+        const fileList = document.getElementById('fileList');
+        const countBadge = document.getElementById('countBadge');
+        const downloadZipBtn = document.getElementById('downloadZipBtn');
+        const clearAllBtn = document.getElementById('clearAllBtn');
+
+        pickBtn.addEventListener('click', e => {
+            e.stopPropagation();
+            fileInput.click();
+        });
+        dropZone.addEventListener('click', () => fileInput.click());
+        dropZone.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                fileInput.click();
+            }
+        });
+        dropZone.addEventListener('dragover', e => {
+            e.preventDefault();
+            dropZone.classList.add('dragover');
+        });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+        dropZone.addEventListener('drop', e => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            addFiles(e.dataTransfer.files);
+        });
+        fileInput.addEventListener('change', () => {
+            addFiles(fileInput.files);
+            fileInput.value = '';
+        });
+
+        linkBtn.addEventListener('click', () => {
+            linked = !linked;
+            linkBtn.setAttribute('aria-pressed', String(linked));
+            linkBtn.classList.toggle('unlinked', !linked);
+            if (linked) {
+                const w = Math.max(1, parseInt(widthInput.value, 10) || 1);
+                const h = Math.max(1, parseInt(heightInput.value, 10) || 1);
+                ratio = w / h;
+            }
+        });
+
+        widthInput.addEventListener('input', () => {
+            clearPresetActive();
+            if (!linked) return;
+            const w = parseInt(widthInput.value, 10);
+            if (w > 0 && ratio > 0) {
+                heightInput.value = Math.max(1, Math.round(w / ratio));
+            }
+            updateDims();
+        });
+
+        heightInput.addEventListener('input', () => {
+            clearPresetActive();
+            if (!linked) return;
+            const h = parseInt(heightInput.value, 10);
+            if (h > 0 && ratio > 0) {
+                widthInput.value = Math.max(1, Math.round(h * ratio));
+            }
+            updateDims();
+        });
+
+        widthInput.addEventListener('change', updateDims);
+        heightInput.addEventListener('change', updateDims);
+
+        presetRow.addEventListener('click', e => {
+            const btn = e.target.closest('.preset-btn');
+            if (!btn) return;
+            const size = parseInt(btn.dataset.size, 10);
+            clearPresetActive();
+            btn.classList.add('active');
+            widthInput.value = size;
+            heightInput.value = linked ? Math.max(1, Math.round(size / ratio)) : size;
+            updateDims();
+        });
+
+        function clearPresetActive() {
+            presetRow.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+        }
+
+        function parseSvgSize(text) {
+            const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+            const svg = doc.querySelector('svg');
+            if (!svg) return { w: 1024, h: 1024 };
+            const vb = svg.getAttribute('viewBox');
+            if (vb) {
+                const parts = vb.trim().split(/[\s,]+/).map(Number);
+                if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
+                    return { w: parts[2], h: parts[3] };
+                }
+            }
+            const rw = parseFloat(svg.getAttribute('width'));
+            const rh = parseFloat(svg.getAttribute('height'));
+            if (rw > 0 && rh > 0) return { w: rw, h: rh };
+            return { w: 1024, h: 1024 };
+        }
+
+        function outName(name) {
+            return name.replace(/\.svg$/i, '') + '.png';
+        }
+
+        function targetSize(item) {
+            const w = Math.max(1, Math.min(16384, parseInt(widthInput.value, 10) || 1024));
+            const h = Math.max(1, Math.min(16384, parseInt(heightInput.value, 10) || 1024));
+            if (linked && item) {
+                const r = item.natW / item.natH;
+                return { w, h: Math.max(1, Math.round(w / r)) };
+            }
+            return { w, h };
+        }
+
+        async function addFiles(list) {
+            const incoming = Array.from(list).filter(f =>
+                f.type === 'image/svg+xml' || /\.svg$/i.test(f.name)
+            );
+            if (!incoming.length) return;
+
+            for (const file of incoming) {
+                const text = await file.text();
+                const dims = parseSvgSize(text);
+                const blob = new Blob([text], { type: 'image/svg+xml;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                items.push({
+                    id: ++seq,
+                    name: file.name,
+                    pngName: outName(file.name),
+                    text,
+                    url,
+                    natW: dims.w,
+                    natH: dims.h
+                });
+            }
+
+            if (items.length && seq === incoming.length) {
+                ratio = items[0].natW / items[0].natH;
+                const w = Math.max(1, parseInt(widthInput.value, 10) || 1024);
+                heightInput.value = Math.max(1, Math.round(w / ratio));
+            }
+            render();
+        }
+
+        function removeItem(id) {
+            const idx = items.findIndex(x => x.id === id);
+            if (idx === -1) return;
+            URL.revokeObjectURL(items[idx].url);
+            items.splice(idx, 1);
+            render();
+        }
+
+        function updateDims() {
+            fileList.querySelectorAll('.file-row').forEach(row => {
+                const id = Number(row.dataset.id);
+                const item = items.find(x => x.id === id);
+                if (!item) return;
+                const { w, h } = targetSize(item);
+                row.querySelector('.file-dims').textContent = `${item.pngName} · ${w}x${h}`;
+            });
+        }
+
+        function render() {
+            const n = items.length;
+            countBadge.textContent = `${n} ${n === 1 ? 'file' : 'files'}`;
+            downloadZipBtn.disabled = n === 0;
+            clearAllBtn.disabled = n === 0;
+
+            fileList.innerHTML = '';
+            if (!n) {
+                const empty = document.createElement('div');
+                empty.className = 'empty-state';
+                empty.innerHTML = '<img class="icon icon-xl" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/image.png" alt=""><span>No SVGs selected</span>';
+                fileList.appendChild(empty);
+                return;
+            }
+
+            items.forEach(item => {
+                const { w, h } = targetSize(item);
+                const row = document.createElement('div');
+                row.className = 'file-row';
+                row.dataset.id = item.id;
+
+                const thumb = document.createElement('div');
+                thumb.className = 'thumb';
+                const img = document.createElement('img');
+                img.src = item.url;
+                img.alt = item.name;
+                thumb.appendChild(img);
+
+                const meta = document.createElement('div');
+                meta.className = 'file-meta';
+                const nameEl = document.createElement('div');
+                nameEl.className = 'file-name';
+                nameEl.textContent = item.name;
+                const dimsEl = document.createElement('div');
+                dimsEl.className = 'file-dims';
+                dimsEl.textContent = `${item.pngName} · ${w}x${h}`;
+                meta.appendChild(nameEl);
+                meta.appendChild(dimsEl);
+
+                const actions = document.createElement('div');
+                actions.className = 'row-actions';
+
+                const dlBtn = document.createElement('button');
+                dlBtn.type = 'button';
+                dlBtn.className = 'secondary interactive inline-btn';
+                dlBtn.innerHTML = '<img class="icon" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/file_download.png" alt="">PNG';
+                dlBtn.onclick = () => downloadOne(item);
+
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'icon-button danger interactive';
+                delBtn.setAttribute('aria-label', 'Delete');
+                delBtn.innerHTML = '<img class="icon icon-on-brand" src="https://raw.githubusercontent.com/nako-hikari/assets/main/ui/trash.png" alt="Delete">';
+                delBtn.onclick = () => removeItem(item.id);
+
+                actions.appendChild(dlBtn);
+                actions.appendChild(delBtn);
+
+                row.appendChild(thumb);
+                row.appendChild(meta);
+                row.appendChild(actions);
+                fileList.appendChild(row);
+            });
+        }
+
+        function svgToPngBlob(item) {
+            return new Promise((resolve, reject) => {
+                const { w, h } = targetSize(item);
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.clearRect(0, 0, w, h);
+                    ctx.drawImage(img, 0, 0, w, h);
+                    canvas.toBlob(blob => {
+                        if (blob) resolve(blob);
+                        else reject(new Error('PNG export failed for ' + item.name));
+                    }, 'image/png');
+                };
+                img.onerror = () => reject(new Error('Could not render ' + item.name));
+                img.src = item.url;
+            });
+        }
+
+        function triggerDownload(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        async function downloadOne(item) {
+            try {
+                const blob = await svgToPngBlob(item);
+                triggerDownload(blob, item.pngName);
+            } catch (err) {
+                console.error(err);
+                showModal('Error', err.message || 'Failed to convert SVG.');
+            }
+        }
+
+        const crcTable = new Uint32Array(256);
+        for (let i = 0; i < 256; i++) {
+            let c = i;
+            for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+            crcTable[i] = c >>> 0;
+        }
+        function crc32(bytes) {
+            let crc = 0xffffffff;
+            for (let i = 0; i < bytes.length; i++) {
+                crc = crcTable[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+            }
+            return (crc ^ 0xffffffff) >>> 0;
+        }
+
+        function buildZip(entries) {
+            const enc = new TextEncoder();
+            const parts = [];
+            const central = [];
+            let offset = 0;
+
+            for (const entry of entries) {
+                const nameBytes = enc.encode(entry.name);
+                const data = entry.data;
+                const crc = crc32(data);
+                const size = data.length;
+
+                const lh = new ArrayBuffer(30 + nameBytes.length);
+                const lv = new DataView(lh);
+                lv.setUint32(0, 0x04034b50, true);
+                lv.setUint16(4, 20, true);
+                lv.setUint16(6, 0x0800, true);
+                lv.setUint16(8, 0, true);
+                lv.setUint16(10, 0, true);
+                lv.setUint16(12, 0, true);
+                lv.setUint32(14, crc, true);
+                lv.setUint32(18, size, true);
+                lv.setUint32(22, size, true);
+                lv.setUint16(26, nameBytes.length, true);
+                lv.setUint16(28, 0, true);
+                new Uint8Array(lh, 30).set(nameBytes);
+
+                const ch = new ArrayBuffer(46 + nameBytes.length);
+                const cv = new DataView(ch);
+                cv.setUint32(0, 0x02014b50, true);
+                cv.setUint16(4, 20, true);
+                cv.setUint16(6, 20, true);
+                cv.setUint16(8, 0x0800, true);
+                cv.setUint16(10, 0, true);
+                cv.setUint16(12, 0, true);
+                cv.setUint16(14, 0, true);
+                cv.setUint32(16, crc, true);
+                cv.setUint32(20, size, true);
+                cv.setUint32(24, size, true);
+                cv.setUint16(28, nameBytes.length, true);
+                cv.setUint16(30, 0, true);
+                cv.setUint16(32, 0, true);
+                cv.setUint16(34, 0, true);
+                cv.setUint16(36, 0, true);
+                cv.setUint32(38, 0, true);
+                cv.setUint32(42, offset, true);
+                new Uint8Array(ch, 46).set(nameBytes);
+
+                parts.push(lh, data);
+                central.push(ch);
+                offset += lh.byteLength + data.byteLength;
+            }
+
+            const centralSize = central.reduce((s, b) => s + b.byteLength, 0);
+            const eocd = new ArrayBuffer(22);
+            const ev = new DataView(eocd);
+            ev.setUint32(0, 0x06054b50, true);
+            ev.setUint16(4, 0, true);
+            ev.setUint16(6, 0, true);
+            ev.setUint16(8, entries.length, true);
+            ev.setUint16(10, entries.length, true);
+            ev.setUint32(12, centralSize, true);
+            ev.setUint32(16, offset, true);
+            ev.setUint16(20, 0, true);
+
+            return new Blob([...parts, ...central, eocd], { type: 'application/zip' });
+        }
+
+        function uniqueName(name, used) {
+            if (!used.has(name)) {
+                used.add(name);
+                return name;
+            }
+            const base = name.replace(/\.png$/i, '');
+            let i = 2;
+            while (used.has(`${base}_${i}.png`)) i++;
+            const out = `${base}_${i}.png`;
+            used.add(out);
+            return out;
+        }
+
+        downloadZipBtn.addEventListener('click', async () => {
+            if (!items.length) return;
+            downloadZipBtn.disabled = true;
+            try {
+                const used = new Set();
+                const entries = [];
+                for (const item of items) {
+                    const blob = await svgToPngBlob(item);
+                    const data = new Uint8Array(await blob.arrayBuffer());
+                    entries.push({ name: uniqueName(item.pngName, used), data });
+                }
+                const zip = buildZip(entries);
+                triggerDownload(zip, 'svg-to-png.zip');
+            } catch (err) {
+                console.error(err);
+                showModal('Error', err.message || 'Failed to build ZIP.');
+            } finally {
+                downloadZipBtn.disabled = items.length === 0;
+            }
+        });
+
+        clearAllBtn.addEventListener('click', () => {
+            if (!items.length) return;
+            showModal('Clear files', 'Remove all selected SVGs?', {
+                danger: true,
+                confirmText: 'Clear',
+                onConfirm: () => {
+                    items.forEach(x => URL.revokeObjectURL(x.url));
+                    items.length = 0;
+                    render();
+                }
+            });
+        });
+    </script>
+</body>
+</html>
