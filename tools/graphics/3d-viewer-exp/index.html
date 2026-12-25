@@ -122,7 +122,7 @@ button.pill{border-radius:var(--radius-full)}
 </style><style>
 #v{z-index:0}#v canvas{z-index:1}
 .bar,.wrapper.with-panel .bar{flex-direction:column;align-items:stretch;background:none;border:0;pointer-events:none;gap:var(--space-xs)}
-.brow{display:flex;gap:var(--space-xs);overflow-x:auto;scrollbar-width:none;pointer-events:none}.brow>*{flex:none;pointer-events:auto}
+.brow{display:flex;flex-wrap:wrap;gap:var(--space-xs);pointer-events:none}.brow>*{pointer-events:auto;max-width:100%}.brow .g{flex-wrap:wrap}
 .brow .seg{min-height:32px;padding:0 var(--space-md);gap:var(--space-xs);white-space:nowrap}.brow .icon{width:14px;height:14px}
 .brow .theme-toggle{width:34px;height:34px;min-height:0;padding:0;margin:0}
 #v,.wrapper.with-panel #v{top:0}
@@ -130,7 +130,7 @@ button.pill{border-radius:var(--radius-full)}
 #pc div{display:grid;grid-template-columns:64px 1fr;align-items:center}
 #ab{position:absolute;left:50%;bottom:calc(var(--foot) + var(--space-sm));transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:var(--space-sm);padding:var(--space-xs) var(--space-sm);background:var(--container-bg);border:var(--border-width) solid var(--accent-light);border-radius:var(--radius-md);font-size:var(--fs-sm);white-space:nowrap}
 #ab[hidden]{display:none}#ab input{width:40vw;max-width:260px}#ab button{min-height:28px}
-@media(max-width:899px){.wrapper{--foot:0px}#stat{display:none}.wrapper.dock #ab{display:none}}
+@media(max-width:899px){.wrapper{--foot:0px}.brow .seg{padding:0 var(--space-sm)}.brow .seg .icon{display:none}#open .icon,#gear .icon{display:inline}#stat{display:none}.wrapper.dock #ab{display:none}}
 </style></head><body>
 <div class="mesh-bg"></div>
 <div class="grain-overlay"></div>
