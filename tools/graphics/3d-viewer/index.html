@@ -998,6 +998,12 @@ function fit(){const b=new THREE.Box3().setFromObject(pivot); if(b.isEmpty())ret
  camera.position.copy(sp.center).addScaledVector(dir,d); controls.update(); updShadow(); updRim(); dirty=true;}
 
 
+/* three r128 measures skinned meshes without their bones: store the box as it is really drawn */
+function skinBounds(root){root.updateMatrixWorld(true);const done=new Map(),v=new THREE.Vector3();
+ root.traverse(o=>{if(!o.isSkinnedMesh||!o.skeleton||!o.geometry.attributes.skinIndex||!o.geometry.attributes.skinWeight)return;
+  const d=NK.posed(o,NK.inv(o.matrixWorld.elements)),box=done.get(o.geometry)||new THREE.Box3();
+  for(let i=0;i<d.count;i++)box.expandByPoint(v.fromArray(d.p,i*3));
+  done.set(o.geometry,box);o.geometry.boundingBox=box;});}
 function setObject(obj){
  ptStop();
  MATS={};OV={};selMat=null;mixer=null;act=null;clips=[];modelObj=obj;if(S.pivEdit)setPivEdit(false);HIST.u.length=0;HIST.r.length=0;updHist();
@@ -1013,7 +1019,7 @@ function setObject(obj){
   o.userData.src=srcA;o.userData.lit=cvA;o.userData.flat=[];o.userData.multi=Array.isArray(o.material);o.material=o.userData.multi?cvA:cvA[0];o.userData.orig=o.material;
   [].concat(o.material).forEach(m=>{for(const k in m){const t=m[k];if(t&&t.isTexture)t.anisotropy=mx;} m.needsUpdate=true;});});
  pivot.clear(); pivot.position.set(0,0,0);pivot.rotation.set(0,0,0);pivot.scale.set(1,1,1);
- obj.updateMatrixWorld(true);
+ skinBounds(obj);
  const b=new THREE.Box3().setFromObject(obj),sz=b.getSize(new THREE.Vector3()),c=b.getCenter(new THREE.Vector3()),k=2/Math.max(sz.x,sz.y,sz.z,1e-6);
  {let tris=0,vs=0,ms=0,sk=0,mt=0;const tx=new Set();obj.traverse(o=>{if(!o.isMesh)return;ms++;if(o.isSkinnedMesh)sk++;const ge=o.geometry,p=ge&&ge.attributes.position;if(p){vs+=p.count;tris+=ge.index?ge.index.count/3:p.count/3;}
   [].concat(o.material).forEach(m=>{for(const kk in m){const t=m[kk];if(t&&t.isTexture&&!tx.has(t)){tx.add(t);const im=t.image;if(im&&im.width)mt=Math.max(mt,im.width,im.height);}}});});
