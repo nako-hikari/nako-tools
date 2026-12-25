@@ -97,7 +97,7 @@ button.pill{border-radius:var(--radius-full)}
 #left details{border-bottom:var(--border-width) solid var(--border-color);padding:var(--space-xs) var(--space-sm);flex:none}
 #left summary{cursor:pointer;font-weight:var(--fw-semibold);color:var(--text-bright);min-height:28px;display:list-item;line-height:28px}
 #left button,#lab button{min-height:28px;margin:var(--space-xs) var(--space-xs) 0 0;padding:0 var(--space-sm);font-size:var(--fs-sm)}
-#left canvas,#lab canvas{max-width:100%}#left input[type=range]{width:100%}#plate{position:absolute;left:50%;top:50%;max-width:100%;max-height:100%;pointer-events:none;z-index:5}
+#left canvas,#lab canvas{max-width:100%}#left input[type=range]{width:100%}#plate{position:absolute;left:50%;top:50%;width:100%;height:100%;object-fit:cover;pointer-events:none;z-index:0}
 .mat{display:flex;align-items:center;gap:var(--space-xs)}.mat button:first-child{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mat .on{border-color:var(--accent-light)}
 #stat{position:absolute;left:0;right:0;bottom:0;height:var(--foot);z-index:5;display:flex;align-items:center;gap:var(--space-lg);padding:0 var(--space-sm);overflow:hidden;white-space:nowrap;background:var(--container-bg);border-top:var(--border-width) solid var(--border-color);font:var(--fs-xs) var(--font-mono);color:var(--text-muted)}
@@ -119,6 +119,18 @@ button.pill{border-radius:var(--radius-full)}
  #panel #big{display:none}
  #panel #body{margin-left:96px;height:100%;box-sizing:border-box}
 }
+</style><style>
+#v{z-index:0}#v canvas{z-index:1}
+.bar,.wrapper.with-panel .bar{flex-direction:column;align-items:stretch;background:none;border:0;pointer-events:none;gap:var(--space-xs)}
+.brow{display:flex;gap:var(--space-xs);overflow-x:auto;scrollbar-width:none;pointer-events:none}.brow>*{flex:none;pointer-events:auto}
+.brow .seg{min-height:32px;padding:0 var(--space-md);gap:var(--space-xs);white-space:nowrap}.brow .icon{width:14px;height:14px}
+.brow .theme-toggle{width:34px;height:34px;min-height:0;padding:0;margin:0}
+#v,.wrapper.with-panel #v{top:0}
+#slots{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--space-xs)}#slots button{margin:0}
+#pc div{display:grid;grid-template-columns:64px 1fr;align-items:center}
+#ab{position:absolute;left:50%;bottom:calc(var(--foot) + var(--space-sm));transform:translateX(-50%);z-index:3;display:flex;align-items:center;gap:var(--space-sm);padding:var(--space-xs) var(--space-sm);background:var(--container-bg);border:var(--border-width) solid var(--accent-light);border-radius:var(--radius-md);font-size:var(--fs-sm);white-space:nowrap}
+#ab[hidden]{display:none}#ab input{width:40vw;max-width:260px}#ab button{min-height:28px}
+@media(max-width:899px){.wrapper{--foot:0px}#stat{display:none}.wrapper.dock #ab{display:none}}
 </style></head><body>
 <div class="mesh-bg"></div>
 <div class="grain-overlay"></div>
@@ -2258,7 +2270,7 @@ onResize();
 
 </script><details id="lab"><summary>Lab: maps, plate, match</summary>
 <div>Selected material maps <label><input type="checkbox" id="fy">flip Y</label></div><div id="slots"></div>
-<div>Alignment plate (never exported)<br><button id="pp">Pick image</button><button id="px">Remove</button></div><div id="pc"></div>
+<div>Background image (not exported)<br><button id="pp">Pick image</button><button id="px">Remove</button></div><div id="pc"></div>
 <div>Reference match: pick image, tap shadow, midtone, highlight<br><button id="rp">Pick reference</button><div id="rs"></div><canvas id="rc"></canvas></div></details>
 <script>(()=>{
 const pick=cb=>{const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=()=>{if(i.files[0])cb(URL.createObjectURL(i.files[0]));};i.click();};
@@ -2271,7 +2283,7 @@ const push=(un,re)=>{HIST.u.push({un,re});HIST.r.length=0;updHist();};
   const bk={map:'map',emissiveMap:'emap',normalMap:'nm'}[k];
   const set=(x)=>{list.forEach(r=>{const v=x?t:r.v;if(bk)baseOf(r.m)[bk]=v;r.m[k]=v;if(k==='emissiveMap'){const c=x?new THREE.Color(1,1,1):r.e;r.m.emissive.copy(c);baseOf(r.m).emi=c.clone();}r.m.needsUpdate=true;});if(typeof PT!=='undefined')PT.geo='';dirty=true;};
   set(true);push(()=>set(false),()=>set(true));toast(n+' assigned');}));};$('#slots').append(b);});
-const P={x:0,y:0,s:1,r:0,o:.5},img=document.createElement('img');img.id='plate';img.hidden=true;view.style.position=view.style.position||'relative';view.append(img);
+const P={x:0,y:0,s:1,r:0,o:1},img=document.createElement('img');img.id='plate';img.hidden=true;view.style.position=view.style.position||'relative';view.prepend(img);
 const draw=()=>{img.style.opacity=P.o;img.style.transform=`translate(-50%,-50%) translate(${P.x}px,${P.y}px) rotate(${P.r}deg) scale(${P.s})`;};
 const inp={};[['x',-800,800,1],['y',-800,800,1],['s',.1,4,.01],['r',-180,180,1],['o',0,1,.01]].forEach(([k,a,b,c])=>{const i=document.createElement('input');Object.assign(i,{type:'range',min:a,max:b,step:c,value:P[k]});let was;i.oninput=()=>{if(was===undefined)was=P[k];P[k]=+i.value;draw();};
  i.onchange=()=>{const a=was,z=P[k],go=v=>{P[k]=i.value=v;draw();};was=undefined;push(()=>go(a),()=>go(z));};inp[k]=i;const l=document.createElement('div');l.append(k+' ',i);$('#pc').append(l);});
@@ -2354,5 +2366,19 @@ pk.onclick=()=>pal.hidden?open():pal.hidden=true;q.oninput=find;
 addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();open();}else if(!pal.hidden){if(e.key==='Escape')pal.hidden=true;if(e.key==='Enter'&&out.firstChild){e.preventDefault();out.firstChild.click();}e.stopPropagation();}},true);
 setInterval(()=>{mats();stat.textContent=(modelObj?`${INFO.tris||0} tris   ${INFO.verts||0} verts   ${Object.keys(MATS).length} mats`:'No model')+`   fov ${Math.round(camera.fov)}   near ${camera.near.toPrecision(3)}   far ${camera.far.toPrecision(3)}   EV ×${(+S.exposure).toFixed(2)}   undo ${HIST.u.length}`;},400);
 if(innerWidth>=900)showTab('Look');
+})();</script>
+<script>(()=>{
+const app=$('#app'),bar=$('.bar'),row=()=>{const d=document.createElement('div');d.className='brow';return d;},a=row(),b=row();
+const grp=q=>$(q).closest('.g');
+a.append($('.bar .g'),grp('#open'),grp('#undo'),grp('#gear'),$('.bar .theme-toggle'));b.append($('#modes'),grp('#home'));
+bar.textContent='';bar.append(a,b);
+const names=['Move X','Move Y','Scale','Rotate','Opacity'];[...$('#pc').children].forEach((d,i)=>d.firstChild.textContent=names[i]);
+const ab=document.createElement('div');ab.id='ab';ab.hidden=true;ab.innerHTML='<span>Frame A</span>';ab.append($('#wipe'),$('#sx'));$('#sx').textContent='Close';app.append(ab);
+$('#sa').addEventListener('click',()=>{ab.hidden=false;app.classList.remove('dock');});
+$('#sx').addEventListener('click',()=>ab.hidden=true);
+if(innerWidth<900){
+ document.querySelectorAll('#left details').forEach((d,i)=>d.open=i===0);
+ $('.bar .g button').addEventListener('click',()=>{if(app.classList.contains('dock')&&!$('#panel').hidden)$('#x').click();});
+ $('#gear').addEventListener('click',()=>app.classList.remove('dock'));}
 })();</script>
 </body></html>
